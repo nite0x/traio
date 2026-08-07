@@ -1,0 +1,51 @@
+# Traio Desktop
+
+Traio 的独立桌面客户端，基于 React、TypeScript、Vite 和 Tauri。应用启动时会运行打包在应用内的 `traio-server` sidecar。
+
+## 仓库边界
+
+- 本仓库包含桌面 UI、Rust/Tauri 壳、图标和桌面端构建配置。
+- Go 后端保留在独立的 `traio` 仓库中，不复制到本仓库。
+- 开发和打包时，`Makefile` 会从后端仓库编译 sidecar；默认后端路径为相邻目录 `../traio`。
+
+## 环境要求
+
+- Node.js 20+
+- Rust stable
+- Go 1.24+
+- Tauri 当前平台所需的系统依赖
+- Traio 后端仓库
+
+## 开发
+
+当两个仓库位于同一父目录时：
+
+```text
+open/
+├── traio/             # Go 后端
+└── traio-desktop/     # 本仓库
+```
+
+安装依赖并启动桌面应用：
+
+```bash
+make deps
+make dev
+```
+
+后端位于其他位置时：
+
+```bash
+make dev TRAIO_BACKEND_DIR=/absolute/path/to/traio
+```
+
+开发模式使用 `127.0.0.1:38181`，生产包使用 `127.0.0.1:38180`。Tauri 会自动启动 sidecar，并通过本地 API token 保护 HTTP 和 WebSocket 接口。
+
+## 构建与检查
+
+```bash
+make check
+make build
+```
+
+发布产物位于 `src-tauri/target/release/bundle/`。生成的 sidecar、前端产物、Rust target 和 `node_modules` 均不会提交到 Git。
