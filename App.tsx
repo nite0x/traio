@@ -1,20 +1,91 @@
+import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Platform, Text, View } from 'react-native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-export default function App() {
+import { TabBar } from './src/components/TabBar';
+import { CashScreen } from './src/screens/CashScreen';
+import { HoldingsScreen } from './src/screens/HoldingsScreen';
+import { OverviewScreen } from './src/screens/OverviewScreen';
+import { PositionDetailScreen } from './src/screens/PositionDetailScreen';
+import { SettingsScreen } from './src/screens/SettingsScreen';
+import { TransactionsScreen } from './src/screens/TransactionsScreen';
+import { styles } from './src/styles';
+import { colors } from './src/theme';
+import type { Route, Tab } from './src/types';
+
+const tabRoutes: Route[] = ['overview', 'holdings', 'transactions', 'settings'];
+
+function AppContent() {
+  const insets = useSafeAreaInsets();
+  const [route, setRoute] = useState<Route>('overview');
+  const [activeTab, setActiveTab] = useState<Tab>('overview');
+  const [masked, setMasked] = useState(false);
+  const [selectedTicker, setSelectedTicker] = useState('NVDA');
+  const [toast, setToast] = useState('');
+  const topInset = Platform.OS === 'web' ? 54 : insets.top;
+  const bottomInset = Platform.OS === 'web' ? 10 : insets.bottom;
+
+  const selectTab = (tab: Tab) => {
+    setActiveTab(tab);
+    setRoute(tab);
+  };
+
+  const notify = (text: string) => {
+    setToast(text);
+    setTimeout(() => setToast(''), 2200);
+  };
+
   return (
-    <View style={styles.container}>
-      <Text>Open up App.tsx to start working on your app!</Text>
-      <StatusBar style="auto" />
+    <View style={[styles.app, { paddingTop: topInset }]}>
+      <StatusBar style="dark" />
+      <View style={styles.page}>
+        {route === 'overview' && (
+          <OverviewScreen
+            masked={masked}
+            onMaskedChange={setMasked}
+            onCash={() => setRoute('cash')}
+            onHoldings={() => selectTab('holdings')}
+          />
+        )}
+        {route === 'holdings' && (
+          <HoldingsScreen
+            masked={masked}
+            onDetail={(ticker) => {
+              setSelectedTicker(ticker);
+              setRoute('position');
+            }}
+          />
+        )}
+        {route === 'position' && (
+          <PositionDetailScreen ticker={selectedTicker} masked={masked} onBack={() => setRoute('holdings')} />
+        )}
+        {route === 'cash' && <CashScreen masked={masked} onBack={() => setRoute('overview')} />}
+        {route === 'transactions' && <TransactionsScreen masked={masked} />}
+        {route === 'settings' && <SettingsScreen showToast={notify} />}
+      </View>
+      {tabRoutes.includes(route) && (
+        <View style={{ paddingBottom: bottomInset, backgroundColor: colors.bg }}>
+          <TabBar active={activeTab} onSelect={selectTab} />
+        </View>
+      )}
+      {!!toast && (
+        <View style={[styles.toast, { top: topInset + 8 }]}>
+          <Ionicons name="checkmark-circle" size={17} color={colors.surface} />
+          <Text style={styles.toastText}>{toast}</Text>
+        </View>
+      )}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});
+export default function App() {
+  return (
+    <SafeAreaProvider style={styles.safeProvider}>
+      <View style={styles.previewRoot}>
+        <AppContent />
+      </View>
+    </SafeAreaProvider>
+  );
+}

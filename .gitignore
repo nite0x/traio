@@ -33,6 +33,19 @@ yarn-error.*
 # local env files
 .env*.local
 
+# editors and local code intelligence
+.idea/
+.cursor/
+.codegraph/
+.claude/
+AGENTS.md
+CLAUDE.md
+
+# generated visual QA output
+artifacts/
+design-reference/
+design-qa.md
+
 # typescript
 *.tsbuildinfo
 
