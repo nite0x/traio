@@ -1,0 +1,105 @@
+export type BrokerId = "ibkr" | "schwab" | "alpaca" | "unknown";
+
+export interface PositionPerformance {
+  unrealizedAmount: number | null;
+  unrealizedPercent: number | null;
+  dayAmount: number | null;
+  dayPercent: number | null;
+}
+
+export interface AggregatedPosition {
+  symbol: string;
+  name: string | null;
+  brokers: BrokerId[];
+  quantity: number;
+  averageCost: number | null;
+  currentPrice: number | null;
+  marketValue: number;
+  performance: PositionPerformance;
+  portfolioWeight: number;
+  currency: string;
+}
+
+export interface BrokerAllocation {
+  broker: BrokerId;
+  label: string;
+  amount: number;
+  percentage: number;
+}
+
+export interface PortfolioSummary {
+  netAssetValue: number | null;
+  availableCash: number | null;
+  holdingsValue: number | null;
+  unrealizedPnl: number | null;
+  unrealizedPnlPercent: number | null;
+  dayPnl: number | null;
+  dayPnlPercent: number | null;
+  baseCurrency: string;
+  updatedAt: string | null;
+  syncedAccounts: number | null;
+}
+
+export interface PortfolioSnapshot {
+  summary: PortfolioSummary;
+  allocations: BrokerAllocation[];
+  positions: AggregatedPosition[];
+}
+
+export interface CashBalance {
+  currency: string;
+  currencyName: string;
+  originalTotal: number;
+  convertedUsd: number;
+  exchangeRate: number | null;
+  balances: Partial<Record<BrokerId, number>>;
+  percentage: number;
+}
+
+export interface CashSnapshot {
+  availableCash: number | null;
+  baseCurrencyCash: number | null;
+  foreignCurrencyUsd: number | null;
+  cashToNetAssetPercent: number | null;
+  allocations: BrokerAllocation[];
+  balances: CashBalance[];
+  updatedAt: string | null;
+  baseCurrency: string;
+}
+
+export type BrokerConnectionState = "connected" | "attention" | "disconnected";
+
+export interface BrokerAccount {
+  id: string;
+  broker: BrokerId;
+  accountName: string;
+  brokerName: string;
+  assets: number | null;
+  percentage: number | null;
+  availableCash: number | null;
+  positionCount: number | null;
+  permission: string | null;
+  status: BrokerConnectionState;
+  statusLabel: string;
+  syncedAt: string | null;
+  connectionMethod: string | null;
+  accountType: string | null;
+  maskedAccountId: string | null;
+  supportedCurrencies: string[];
+  detail: string | null;
+}
+
+export type TransactionStatus = "filled" | "pending" | "cancelled" | "rejected";
+
+export interface TransactionRecord {
+  id: string;
+  occurredAt: string;
+  symbol: string;
+  broker: BrokerId;
+  side: "buy" | "sell";
+  quantity: number;
+  price: number;
+  amount: number;
+  status: TransactionStatus;
+  currency: string;
+}

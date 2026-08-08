@@ -1,230 +1,84 @@
-import { useQuery } from "@tanstack/react-query";
+import { Search } from "lucide-react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import {
-  PieChart, Pie, Cell, Tooltip as PieTooltip, ResponsiveContainer,
-  BarChart, Bar, XAxis, YAxis, Tooltip as BarTooltip, ReferenceLine, Cell as BarCell,
-} from "recharts";
-import { api } from "../api/client";
+import { usePortfolioSnapshot } from "../data/queries";
+import type { BrokerId } from "../domain/portfolio";
 import { fmt } from "../utils/fmt";
-import { KpiCard, Spinner, EmptyState, Table, Th, Td, SectionTitle } from "../components/ui";
-import "./HoldingsPage.css";
+import {
+  BrokerBadge, DataTable, EmptyState, ErrorState, FieldControl, LoadingState, MetricItem,
+  Money, PageHeader, Percentage, PerformanceCell, SectionHeading, SummaryStrip,
+} from "../components/design-system";
+import "./v2-pages.css";
 
-const PIE_COLORS = [
-  "#6C5DD3", "#57BD7D", "#E8A838", "#E55B5B", "#5795D2",
-  "#C06E6E", "#7DB8B8", "#9B72CF",
+type SortKey = "market" | "pnl" | "weight" | "symbol";
+const FILTERS: Array<{ id: "all" | BrokerId; label: string }> = [
+  { id: "all", label: "全部" }, { id: "ibkr", label: "IBKR" },
+  { id: "schwab", label: "Schwab" }, { id: "alpaca", label: "Alpaca" },
 ];
-
-function WeightBar({ pct, color }: { pct: number; color: string }) {
-  return (
-    <div className="weight-bar-track">
-      <div
-        className="weight-bar-fill"
-        style={{ width: `${Math.min(pct, 100)}%`, background: color }}
-      />
-    </div>
-  );
-}
-
-function PieCustomTooltip({ active, payload }: { active?: boolean; payload?: { name: string; value: number }[] }) {
-  if (!active || !payload?.length) return null;
-  return (
-    <div className="chart-tooltip">
-      <div className="chart-tooltip__date">{payload[0].name}</div>
-      <div className="chart-tooltip__value mono">{fmt.pct(payload[0].value)}</div>
-    </div>
-  );
-}
-
-function BarCustomTooltip({ active, payload, label }: { active?: boolean; payload?: { value: number }[]; label?: string }) {
-  if (!active || !payload?.length) return null;
-  const v = payload[0].value;
-  return (
-    <div className="chart-tooltip">
-      <div className="chart-tooltip__date">{label}</div>
-      <div className={`chart-tooltip__value mono ${v >= 0 ? "up" : "down"}`}>{fmt.money(v)}</div>
-    </div>
-  );
-}
 
 export default function HoldingsPage() {
   const navigate = useNavigate();
-  const { data: positions = [], isLoading } = useQuery({
-    queryKey: ["positions"],
-    queryFn: api.positions,
-    refetchInterval: 15_000,
-  });
+  const portfolio = usePortfolioSnapshot();
+  const [broker, setBroker] = useState<"all" | BrokerId>("all");
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<SortKey>("market");
+  const [merge, setMerge] = useState(true);
 
-  const { data: equityData } = useQuery({
-    queryKey: ["equity"],
-    queryFn: api.equity,
-    refetchInterval: 30_000,
-  });
+  const positions = useMemo(() => {
+    const normalized = query.trim().toLowerCase();
+    const filtered = (portfolio.data?.positions ?? []).filter((position) =>
+      (broker === "all" || position.brokers.includes(broker)) &&
+      (!normalized || position.symbol.toLowerCase().includes(normalized) || position.name?.toLowerCase().includes(normalized))
+    );
+    return filtered.sort((a, b) => sort === "symbol" ? a.symbol.localeCompare(b.symbol)
+      : sort === "pnl" ? (b.performance.unrealizedAmount ?? -Infinity) - (a.performance.unrealizedAmount ?? -Infinity)
+      : sort === "weight" ? b.portfolioWeight - a.portfolioWeight
+      : b.marketValue - a.marketValue);
+  }, [broker, portfolio.data?.positions, query, sort]);
 
-  if (isLoading) return <Spinner />;
-
-  const totalValue   = positions.reduce((s, p) => s + (p.market_value ?? 0), 0);
-  const totalPnl     = positions.reduce((s, p) => s + (p.unrealized_pnl ?? 0), 0);
-  const totalCash    = equityData?.summary?.total_cash_value ?? 0;
-  const netLiq       = equityData?.summary?.net_liquidation ?? 0;
-  const pnlUp        = totalPnl >= 0;
-
-  const sorted = [...positions].sort((a, b) => (b.market_value ?? 0) - (a.market_value ?? 0));
-
-  const pieData = sorted.map((p) => ({
-    name: p.symbol,
-    value: totalValue > 0 ? +((p.market_value / totalValue) * 100).toFixed(2) : 0,
-  }));
-
-  const barData = sorted.map((p) => ({
-    symbol: p.symbol,
-    pnl: +p.unrealized_pnl.toFixed(2),
-  }));
-
+  if (portfolio.isLoading) return <LoadingState label="正在同步持仓…" />;
+  if (portfolio.isError) return <ErrorState error={portfolio.error} onRetry={() => void portfolio.refetch()} />;
+  if (!portfolio.data) return <EmptyState title="暂无持仓数据" />;
+  const { summary } = portfolio.data;
+  const largest = portfolio.data.positions[0];
   return (
-    <div className="page">
-      <div className="page-header">
-        <div className="page-header__left">
-          <div className="page-header__title">持仓</div>
-        </div>
-      </div>
+    <div className="page v2-page">
+      <PageHeader title="全部持仓" updatedAt={summary.updatedAt} syncedAccounts={summary.syncedAccounts} />
+      <SummaryStrip>
+        <MetricItem label="持仓市值" value={<Money value={summary.holdingsValue} />} hint={`${portfolio.data.positions.length} 只标的`} />
+        <MetricItem label="未实现盈亏" value={<Money value={summary.unrealizedPnl} signed />} hint={<Percentage value={summary.unrealizedPnlPercent} signed />} tone={(summary.unrealizedPnl ?? 0) >= 0 ? "positive" : "negative"} />
+        <MetricItem label="当日盈亏" value={<Money value={summary.dayPnl} signed />} hint={<Percentage value={summary.dayPnlPercent} signed />} tone={summary.dayPnl == null ? "default" : summary.dayPnl >= 0 ? "positive" : "negative"} />
+        <MetricItem label="最大持仓" value={largest?.symbol ?? "—"} hint={largest ? `组合占比 ${fmt.percentage(largest.portfolioWeight)}` : "—"} />
+      </SummaryStrip>
 
-      {/* KPI row */}
-      <div className="holdings-kpi-grid">
-        <KpiCard
-          label="净清算价值"
-          value={fmt.money(netLiq)}
-          accent
-        />
-        <KpiCard
-          label="持仓市值"
-          value={fmt.money(totalValue)}
-          sub={`${positions.length} 个持仓`}
-        />
-        <KpiCard
-          label="现金余额"
-          value={fmt.money(totalCash)}
-        />
-        <KpiCard
-          label="未实现总盈亏"
-          value={fmt.money(totalPnl)}
-          valueClass={pnlUp ? "up" : "down"}
-        />
-      </div>
-
-      {/* Holdings table */}
-      <div>
-        <SectionTitle title="持仓明细" />
-        <div style={{ height: 12 }} />
-        <Table>
-          <thead>
-            <tr>
-              <Th>代码</Th>
-              <Th>权重分布</Th>
-              <Th right>市值</Th>
-              <Th right>均价</Th>
-              <Th right>现价</Th>
-              <Th right>未实现盈亏</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {sorted.map((p, i) => {
-              const weight = totalValue > 0 ? (p.market_value / totalValue) * 100 : 0;
-              const up = p.unrealized_pnl >= 0;
-              const color = PIE_COLORS[i % PIE_COLORS.length];
-              return (
-                <tr
-                  key={`${p.symbol}-${p.account}`}
-                  className="holdings-row"
-                  onClick={() => navigate(`/chart/${p.symbol}`)}
-                >
-                  <Td mono><span className="holdings-symbol">{p.symbol}</span></Td>
-                  <Td>
-                    <div className="holdings-weight-cell">
-                      <span className="holdings-weight-pct mono text-2">{fmt.pct(weight)}</span>
-                      <WeightBar pct={weight} color={color} />
-                    </div>
-                  </Td>
-                  <Td right mono>{fmt.money(p.market_value)}</Td>
-                  <Td right mono className="text-2">{fmt.price(p.avg_cost)}</Td>
-                  <Td right mono>{fmt.price(p.market_price)}</Td>
-                  <Td right mono className={up ? "up" : "down"}>{fmt.money(p.unrealized_pnl)}</Td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </Table>
-        {positions.length === 0 && <EmptyState message="暂无持仓" />}
-      </div>
-
-      {/* Charts row */}
-      {positions.length > 0 && (
-        <div className="holdings-charts-row">
-          {/* Pie */}
-          <div className="ui-card holdings-pie-card">
-            <SectionTitle title="持仓权重" />
-            <div className="holdings-pie-wrap">
-              <ResponsiveContainer width="100%" height={200}>
-                <PieChart>
-                  <Pie
-                    data={pieData}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={52}
-                    outerRadius={82}
-                    paddingAngle={2}
-                    dataKey="value"
-                  >
-                    {pieData.map((_, i) => (
-                      <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <PieTooltip content={<PieCustomTooltip />} />
-                </PieChart>
-              </ResponsiveContainer>
-              <div className="holdings-legend">
-                {pieData.map((d, i) => (
-                  <div key={d.name} className="holdings-legend-item">
-                    <span className="holdings-legend-dot" style={{ background: PIE_COLORS[i % PIE_COLORS.length] }} />
-                    <span className="holdings-legend-label">{d.name}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Bar */}
-          <div className="ui-card holdings-bar-card">
-            <SectionTitle title="各仓盈亏 (USD)" />
-            <div className="holdings-bar-wrap">
-              <ResponsiveContainer width="100%" height={200}>
-                <BarChart data={barData} margin={{ top: 8, right: 4, left: 0, bottom: 0 }}>
-                  <XAxis
-                    dataKey="symbol"
-                    tick={{ fill: "var(--text-3)", fontSize: 11, fontFamily: "var(--font-ui)" }}
-                    axisLine={false} tickLine={false}
-                  />
-                  <YAxis
-                    tickFormatter={(v) => fmt.compact(v)}
-                    tick={{ fill: "var(--text-3)", fontSize: 11, fontFamily: "var(--font-ui)" }}
-                    axisLine={false} tickLine={false} width={52}
-                  />
-                  <BarTooltip content={<BarCustomTooltip />} cursor={{ fill: "rgba(108,93,211,0.06)" }} />
-                  <ReferenceLine y={0} stroke="var(--border-strong)" />
-                  <Bar dataKey="pnl" radius={[4, 4, 0, 0]} maxBarSize={40}>
-                    {barData.map((d, i) => (
-                      <BarCell
-                        key={i}
-                        fill={d.pnl >= 0 ? "var(--up)" : "var(--down)"}
-                        fillOpacity={0.85}
-                      />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+      <section className="page-section">
+        <div className="holdings-toolbar">
+          <SectionHeading title="持仓明细" meta={`${positions.length} / ${portfolio.data.positions.length} 只`} />
+          <div className="toolbar-controls">
+            <label className="merge-toggle"><span>合并同标的</span><button type="button" role="switch" aria-checked={merge} className={merge ? "is-on" : ""} onClick={() => setMerge((value) => !value)}><i /></button></label>
+            <div className="filter-tabs" role="group" aria-label="券商筛选">{FILTERS.map((item) => <button key={item.id} className={broker === item.id ? "is-active" : ""} onClick={() => setBroker(item.id)}>{item.label}</button>)}</div>
+            <FieldControl className="search-control"><Search size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索代码或公司" /></FieldControl>
+            <FieldControl><select value={sort} onChange={(event) => setSort(event.target.value as SortKey)}><option value="market">市值排序</option><option value="pnl">盈亏排序</option><option value="weight">占比排序</option><option value="symbol">代码排序</option></select></FieldControl>
           </div>
         </div>
-      )}
+        {positions.length ? (
+          <DataTable className="holdings-table">
+            <colgroup><col style={{ width: "16%" }} /><col style={{ width: "13%" }} /><col style={{ width: "9%" }} /><col style={{ width: "15%" }} /><col style={{ width: "14%" }} /><col style={{ width: "21%" }} /><col style={{ width: "12%" }} /></colgroup>
+            <thead><tr><th>标的</th><th>券商</th><th className="align-right">数量</th><th className="align-right">成本 / 现价</th><th className="align-right">持仓市值</th><th>收益表现</th><th className="align-right">组合占比</th></tr></thead>
+            <tbody>{positions.map((position) => (
+              <tr key={position.symbol} data-clickable="true" onClick={() => navigate(`/chart/${position.symbol}`)}>
+                <td><div className="symbol-cell"><b>{position.symbol}</b><span>{position.name ?? "名称待数据源补充"}</span></div></td>
+                <td><div className="broker-stack">{position.brokers.map((item) => <BrokerBadge broker={item} key={item} />)}</div></td>
+                <td className="align-right tabular">{fmt.number(position.quantity, 4)}</td>
+                <td className="align-right"><div className="price-stack tabular"><span>成本 {fmt.currency(position.averageCost, position.currency)}</span><b>现价 {fmt.currency(position.currentPrice, position.currency)}</b></div></td>
+                <td className="align-right tabular"><b><Money value={position.marketValue} currency={position.currency} /></b></td>
+                <td><PerformanceCell performance={position.performance} /></td>
+                <td><div className="weight-cell tabular"><Percentage value={position.portfolioWeight} /><span className="weight-track"><i style={{ width: `${Math.min(position.portfolioWeight * 4, 100)}%` }} /></span></div></td>
+              </tr>
+            ))}</tbody>
+          </DataTable>
+        ) : <EmptyState title="没有匹配的持仓" description="调整券商筛选或搜索关键词后重试。" />}
+      </section>
     </div>
   );
 }

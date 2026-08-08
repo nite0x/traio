@@ -1,0 +1,82 @@
+.v2-page { gap: 30px; }
+.net-worth-hero { display: flex; flex-direction: column; align-items: flex-start; padding: 0 2px; }
+.net-worth-hero > span { color: var(--text-2); font-size: 14px; }
+.net-worth-hero > strong { margin-top: 12px; font-size: clamp(42px, 5vw, 64px); line-height: .96; letter-spacing: -.055em; font-weight: 720; }
+.net-worth-hero > small { margin-top: 12px; color: var(--text-2); font-size: 11px; }
+.page-section { min-width: 0; display: flex; flex-direction: column; gap: 18px; padding-top: 4px; }
+.section-link { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.section-link:hover { color: var(--positive); }
+.overview-table { min-width: 920px; }
+.overview-table td { height: 72px; }
+.price-stack { display: grid; gap: 6px; font-size: 11.5px; }
+.price-stack span { color: var(--text-2); }
+.price-stack b { font-weight: 570; }
+
+.holdings-toolbar, .broker-toolbar, .transactions-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+.toolbar-controls { min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 9px; }
+.search-control { width: 205px; flex: none; }
+.filter-tabs { min-height: 38px; display: inline-flex; align-items: center; padding: 3px; border: 1px solid var(--border); border-radius: 8px; }
+.filter-tabs button { height: 30px; padding: 0 11px; border: 0; border-radius: 6px; background: transparent; color: var(--text-2); font: inherit; font-size: 11.5px; cursor: pointer; }
+.filter-tabs button.is-active { background: var(--surface); color: var(--positive); box-shadow: var(--shadow-sm); }
+.merge-toggle { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 11.5px; white-space: nowrap; }
+.merge-toggle button { width: 32px; height: 18px; padding: 2px; border: 0; border-radius: 99px; background: var(--border-strong); cursor: pointer; transition: background .15s; }
+.merge-toggle button i { display: block; width: 14px; height: 14px; border-radius: 50%; background: white; transition: transform .15s; }
+.merge-toggle button.is-on { background: var(--positive); }
+.merge-toggle button.is-on i { transform: translateX(14px); }
+.holdings-table { min-width: 1080px; }
+.cash-table { min-width: 1050px; }
+.cash-table tfoot td { background: rgba(16,24,18,.025); border-top: 1px solid var(--border-strong); }
+.currency-cell { display: grid; gap: 4px; }
+.currency-cell span, .currency-cell small { color: var(--text-2); font-size: 10.5px; }
+.currency-cell small { line-height: 1.4; }
+
+.inline-notice { position: fixed; z-index: 40; top: 24px; right: 30px; padding: 10px 14px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); box-shadow: var(--shadow-lg); font-size: 12px; }
+.broker-table { min-width: 1050px; }
+.account-cell { display: flex; align-items: center; gap: 10px; }
+.account-cell > div { min-width: 0; display: grid; gap: 5px; }
+.account-cell b { font-size: 12.5px; white-space: nowrap; }
+.account-cell span { color: var(--text-2); font-size: 11px; white-space: nowrap; }
+.account-assets { display: grid; gap: 7px; }
+.account-assets > span { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 11px; }
+.broker-progress { width: 76px; height: 5px; border-radius: 99px; background: #e5e5df; overflow: hidden; }
+.broker-progress em { display: block; height: 100%; border-radius: inherit; }
+.broker-progress--ibkr em { background: var(--ibkr); }
+.broker-progress--schwab em { background: var(--schwab); }
+.broker-progress--alpaca em { background: var(--alpaca); }
+.row-expand { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; border: 0; background: transparent; color: var(--text-2); font: inherit; font-size: 11.5px; cursor: pointer; }
+.row-expand svg { transition: transform .15s; }
+.row-expand.is-open svg { transform: rotate(180deg); }
+.broker-detail-row td { padding: 0 !important; background: rgba(16,24,18,.022); }
+.broker-detail-row:hover { background: transparent !important; }
+.broker-detail { min-height: 104px; display: grid; grid-template-columns: repeat(4, minmax(110px, 1fr)) auto; align-items: center; gap: 28px; padding: 20px 28px; }
+.broker-detail__item { display: grid; gap: 8px; }
+.broker-detail__item span { color: var(--text-2); font-size: 10.5px; }
+.broker-detail__item b { font-size: 12px; font-weight: 520; }
+.broker-detail__actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.broker-detail__note { padding: 0 28px 18px; color: var(--text-2); font-size: 11px; }
+.demo-hint { padding-top: 3px; color: var(--text-3); font-size: 10.5px; }
+
+.transactions-table { min-width: 960px; }
+.trade-side { font-size: 11.5px; font-weight: 600; }
+.trade-side--buy { color: var(--positive); }
+.trade-side--sell { color: var(--negative); }
+
+@media (max-width: 1360px) {
+  .holdings-toolbar, .broker-toolbar, .transactions-toolbar { align-items: flex-start; flex-direction: column; }
+  .toolbar-controls { width: 100%; justify-content: flex-start; flex-wrap: wrap; }
+}
+
+@media (max-width: 1040px) {
+  .net-worth-hero > strong { font-size: 46px; }
+  .page-section { gap: 15px; }
+  .broker-detail { grid-template-columns: repeat(2, minmax(140px, 1fr)); gap: 18px; }
+  .broker-detail__actions { justify-content: flex-start; }
+}
+
+@media (max-width: 720px) {
+  .net-worth-hero > strong { font-size: 38px; }
+  .toolbar-controls > * { flex: 1 1 150px; }
+  .search-control { width: auto; }
+  .filter-tabs { flex: 1 1 100%; }
+  .filter-tabs button { flex: 1; }
+}

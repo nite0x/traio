@@ -6,7 +6,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:web": "vite --mode web",
+    "dev:desktop": "tauri dev",
     "build": "tsc && vite build",
+    "build:web": "tsc && vite build --mode web",
+    "build:desktop": "tauri build",
+    "check": "tsc --noEmit",
     "preview": "vite preview",
     "tauri": "tauri"
   },

@@ -1,179 +1,123 @@
-import { useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Play, Square, RefreshCw } from "lucide-react";
+import { ChevronDown, RefreshCw, Search, Settings2, Play, Square } from "lucide-react";
+import { Fragment, useMemo, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
 import { api } from "../api/client";
-import { Card, StatusPill, Button, Toast, SectionTitle } from "../components/ui";
-import "./BrokerPage.css";
-
-function fmtAge(seconds: number) {
-  if (seconds > 3600) return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`;
-  if (seconds > 60)   return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
-  return `${seconds}s`;
-}
-
-type ToastState = { msg: string; type: "info" | "error" | "success" } | null;
+import { useBrokerAccounts, usePortfolioSnapshot } from "../data/queries";
+import type { BrokerConnectionState } from "../domain/portfolio";
+import { isDemoMode } from "../platform";
+import { fmt } from "../utils/fmt";
+import {
+  BrokerBadge, DataTable, EmptyState, ErrorState, FieldControl, LoadingState, MetricItem,
+  Money, PageHeader, Percentage, SectionHeading, StatusIndicator, SummaryStrip,
+} from "../components/design-system";
+import "./v2-pages.css";
 
 export default function BrokerPage() {
-  const qc = useQueryClient();
-  const [toast, setToast] = useState<ToastState>(null);
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const portfolio = usePortfolioSnapshot();
+  const accountsQuery = useBrokerAccounts();
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState<"all" | BrokerConnectionState>("all");
+  const [expanded, setExpanded] = useState<string | null>("__first__");
+  const [notice, setNotice] = useState<string | null>(null);
 
-  const show = (msg: string, type: "info" | "error" | "success" = "info") => {
-    setToast({ msg, type });
-    setTimeout(() => setToast(null), 3000);
+  const invalidate = () => {
+    void queryClient.invalidateQueries({ queryKey: ["broker-accounts"] });
+    void queryClient.invalidateQueries({ queryKey: ["portfolio-snapshot"] });
   };
-
-  const { data: ibkr, isLoading } = useQuery({
-    queryKey: ["ibkr-status"],
-    queryFn: api.ibkr.status,
-    refetchInterval: 8_000,
+  const action = useMutation({
+    mutationFn: async (kind: "start" | "stop" | "reconnect" | "sync") => {
+      if (kind === "start") return api.ibkr.start();
+      if (kind === "stop") return api.ibkr.stop();
+      if (kind === "reconnect") return api.ibkr.reconnect();
+      return api.brokers.sync();
+    },
+    onSuccess: (_, kind) => { invalidate(); setNotice(kind === "sync" ? "已触发账户同步" : "Gateway 操作已提交"); setTimeout(() => setNotice(null), 2600); },
+    onError: (error) => { setNotice(String(error)); setTimeout(() => setNotice(null), 4000); },
   });
-  const { data: schwab, isLoading: schwabLoading } = useQuery({
-    queryKey: ["schwab-status"],
-    queryFn: api.schwab.status,
-    refetchInterval: 8_000,
-  });
+  const accounts = useMemo(() => (accountsQuery.data ?? []).filter((account) => {
+    const needle = query.trim().toLowerCase();
+    return (status === "all" || account.status === status) && (!needle || account.accountName.toLowerCase().includes(needle) || account.brokerName.toLowerCase().includes(needle));
+  }), [accountsQuery.data, query, status]);
 
-  const inv = () => qc.invalidateQueries({ queryKey: ["ibkr-status"] });
-
-  const startMut     = useMutation({ mutationFn: api.ibkr.start,     onSuccess: () => { inv(); show("Gateway 启动中…"); },      onError: (e) => show(String(e), "error") });
-  const stopMut      = useMutation({ mutationFn: api.ibkr.stop,      onSuccess: () => { inv(); show("Gateway 已停止"); },        onError: (e) => show(String(e), "error") });
-  const reconnectMut = useMutation({ mutationFn: api.ibkr.reconnect, onSuccess: () => { inv(); show("重连中，正在打开登录页…"); }, onError: (e) => show(String(e), "error") });
-
-  const busy = startMut.isPending || stopMut.isPending || reconnectMut.isPending;
-
+  if (accountsQuery.isLoading) return <LoadingState label="正在读取券商账户…" />;
+  if (accountsQuery.isError) return <ErrorState error={accountsQuery.error} onRetry={() => void accountsQuery.refetch()} />;
+  const all = accountsQuery.data ?? [];
+  const totalAssets = all.reduce((sum, account) => sum + (account.assets ?? 0), 0) || portfolio.data?.summary.netAssetValue || null;
+  const totalCash = all.some((account) => account.availableCash != null) ? all.reduce((sum, account) => sum + (account.availableCash ?? 0), 0) : portfolio.data?.summary.availableCash ?? null;
+  const holdings = portfolio.data?.summary.holdingsValue ?? (totalAssets != null && totalCash != null ? totalAssets - totalCash : null);
+  const connected = all.filter((account) => account.status === "connected").length;
   return (
-    <div className="page">
-      <div className="page-header">
-        <div className="page-header__left">
-          <div className="page-header__title">券商</div>
-        </div>
-      </div>
+    <div className="page v2-page">
+      <PageHeader
+        title="券商账户"
+        subtitle="管理连接、权限与同步"
+        updatedAt={portfolio.data?.summary.updatedAt}
+        actions={<button className="button-v2" disabled={isDemoMode || action.isPending} onClick={() => action.mutate("sync")}><RefreshCw size={14} className={action.isPending ? "spin" : ""} />重新同步</button>}
+      />
+      {notice && <div className="inline-notice">{notice}</div>}
+      <SummaryStrip>
+        <MetricItem label="聚合资产" value={<Money value={totalAssets} />} hint="基准币种 USD" />
+        <MetricItem label="持仓市值" value={<Money value={holdings} />} hint={portfolio.data ? `${portfolio.data.positions.length} 只标的` : "—"} />
+        <MetricItem label="可用现金" value={<Money value={totalCash} />} hint="已返回账户合计" />
+        <MetricItem label="已连接账户" value={all.length || "—"} hint={`${connected} 个状态正常`} />
+      </SummaryStrip>
 
-      {toast && <Toast message={toast.msg} type={toast.type} />}
-
-      <Card className="broker-card">
-        <SectionTitle title="Charles Schwab" />
-        <div style={{ height: 20 }} />
-        {schwabLoading ? (
-          <div className="broker-loading">加载中…</div>
-        ) : (
-          <div className="broker-info-grid">
-            <BrokerRow label="认证状态">
-              <StatusPill
-                label={schwab?.authenticated ? "已认证" : "未认证"}
-                variant={schwab?.authenticated ? "up" : "warn"}
-              />
-            </BrokerRow>
-            <BrokerRow label="实时行情">
-              <StatusPill
-                label={schwab?.stream.connected ? "已连接" : "等待订阅"}
-                variant={schwab?.stream.connected ? "up" : "muted"}
-              />
-            </BrokerRow>
-            <BrokerRow label="订阅股票">
-              <span className="mono text-2" style={{ fontSize: 13 }}>
-                {schwab?.stream.symbols ?? 0}
-              </span>
-            </BrokerRow>
-            {schwab?.stream.error && (
-              <BrokerRow label="最近错误">
-                <span className="mono down" style={{ fontSize: 12 }}>
-                  {schwab.stream.error}
-                </span>
-              </BrokerRow>
-            )}
+      <section className="page-section">
+        <div className="broker-toolbar">
+          <SectionHeading title="已连接账户" meta={`${accounts.length} / ${all.length} 个`} />
+          <div className="toolbar-controls">
+            <FieldControl className="search-control"><Search size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索券商或账户" /></FieldControl>
+            <FieldControl><select value={status} onChange={(event) => setStatus(event.target.value as "all" | BrokerConnectionState)}><option value="all">全部状态</option><option value="connected">正常</option><option value="attention">需处理</option><option value="disconnected">已断开</option></select></FieldControl>
           </div>
-        )}
-      </Card>
-
-      <Card className="broker-card">
-        <SectionTitle title="Interactive Brokers Gateway" />
-        <div style={{ height: 20 }} />
-
-        {isLoading ? (
-          <div className="broker-loading">加载中…</div>
-        ) : (
-          <>
-            <div className="broker-info-grid">
-              <BrokerRow label="运行状态">
-                <StatusPill
-                  label={ibkr?.running ? "运行中" : "已停止"}
-                  variant={ibkr?.running ? "up" : "muted"}
-                />
-              </BrokerRow>
-              <BrokerRow label="认证状态">
-                <StatusPill
-                  label={ibkr?.authenticated ? "已认证" : "未认证"}
-                  variant={ibkr?.authenticated ? "up" : "warn"}
-                />
-              </BrokerRow>
-              {ibkr?.account && (
-                <BrokerRow label="账户">
-                  <span className="mono" style={{ fontSize: 13 }}>{ibkr.account}</span>
-                </BrokerRow>
-              )}
-              {ibkr?.running && (
-                <BrokerRow label="运行时长">
-                  <span className="mono text-2" style={{ fontSize: 13 }}>
-                    {fmtAge(ibkr.session_age_seconds)}
-                  </span>
-                </BrokerRow>
-              )}
-            </div>
-
-            <div className="broker-actions">
-              {!ibkr?.running ? (
-                <Button
-                  variant="primary"
-                  icon={<Play size={14} />}
-                  loading={startMut.isPending}
-                  onClick={() => startMut.mutate()}
-                  disabled={busy}
-                >
-                  启动
-                </Button>
-              ) : (
-                <Button
-                  variant="danger"
-                  icon={<Square size={14} />}
-                  loading={stopMut.isPending}
-                  onClick={() => stopMut.mutate()}
-                  disabled={busy}
-                >
-                  停止
-                </Button>
-              )}
-              <Button
-                icon={<RefreshCw size={14} className={reconnectMut.isPending ? "spin" : ""} />}
-                loading={reconnectMut.isPending}
-                onClick={() => reconnectMut.mutate()}
-                disabled={busy}
-              >
-                重连
-              </Button>
-            </div>
-          </>
-        )}
-      </Card>
-
-      <Card className="broker-help-card">
-        <SectionTitle title="手动登录" />
-        <div style={{ height: 12 }} />
-        <p className="broker-help-text text-2">
-          Gateway 运行但未认证时，点击上方「重连」会自动打开登录页{" "}
-          <code className="mono">https://localhost:5680/sso/Login</code>
-          。认证成功后本页面状态将自动更新。
-        </p>
-      </Card>
+        </div>
+        {accounts.length ? <DataTable className="broker-table">
+          <colgroup><col style={{ width: "20%" }} /><col style={{ width: "19%" }} /><col style={{ width: "13%" }} /><col style={{ width: "10%" }} /><col style={{ width: "14%" }} /><col style={{ width: "16%" }} /><col style={{ width: "8%" }} /></colgroup>
+          <thead><tr><th>账户</th><th>资产与占比</th><th className="align-right">可用现金</th><th className="align-right">持仓</th><th>账户权限</th><th>同步状态</th><th className="align-right">操作</th></tr></thead>
+          <tbody>{accounts.map((account, index) => {
+            const isOpen = expanded === account.id || (expanded === "__first__" && index === 0);
+            const statusTone = account.status === "connected" ? "positive" : account.status === "attention" ? "warning" : "neutral";
+            return (
+              <Fragment key={account.id}>
+                <tr data-clickable="true" onClick={() => setExpanded(isOpen ? null : account.id)}>
+                  <td><div className="account-cell"><BrokerBadge broker={account.broker} /><div><b>{account.accountName}</b><span>{account.brokerName}</span></div></div></td>
+                  <td><div className="account-assets tabular"><b><Money value={account.assets} /></b><span><Percentage value={account.percentage} /> <i className={`broker-progress broker-progress--${account.broker}`}><em style={{ width: `${account.percentage ?? 0}%` }} /></i></span></div></td>
+                  <td className="align-right tabular"><Money value={account.availableCash} /></td>
+                  <td className="align-right tabular">{account.positionCount == null ? "—" : `${account.positionCount} 只`}</td>
+                  <td>{account.permission ?? "—"}</td>
+                  <td><StatusIndicator state={statusTone} label={account.statusLabel} detail={account.syncedAt ? fmt.relativeTime(account.syncedAt) : null} /></td>
+                  <td className="align-right"><button className={`row-expand${isOpen ? " is-open" : ""}`} aria-label={isOpen ? "收起账户详情" : "展开账户详情"}><span>管理</span><ChevronDown size={15} /></button></td>
+                </tr>
+                {isOpen && <tr className="broker-detail-row" key={`${account.id}-details`}><td colSpan={7}>
+                  <div className="broker-detail">
+                    <Detail label="连接方式" value={account.connectionMethod} />
+                    <Detail label="账户类型" value={account.accountType} />
+                    <Detail label="账户 ID" value={account.maskedAccountId} mono />
+                    <Detail label="支持币种" value={account.supportedCurrencies.length ? account.supportedCurrencies.join(" · ") : null} />
+                    <div className="broker-detail__actions">
+                      {account.broker === "ibkr" && <>
+                        {account.status === "disconnected"
+                          ? <button className="button-v2 button-v2--primary" disabled={isDemoMode || action.isPending} onClick={(event) => { event.stopPropagation(); action.mutate("start"); }}><Play size={13} />启动 Gateway</button>
+                          : <button className="button-v2" disabled={isDemoMode || action.isPending} onClick={(event) => { event.stopPropagation(); action.mutate("stop"); }}><Square size={12} />停止 Gateway</button>}
+                        <button className="button-v2" disabled={isDemoMode || action.isPending} onClick={(event) => { event.stopPropagation(); action.mutate("reconnect"); }}><RefreshCw size={13} />重新连接</button>
+                      </>}
+                      <button className="button-v2" onClick={(event) => { event.stopPropagation(); navigate("/settings"); }}><Settings2 size={13} />连接设置</button>
+                    </div>
+                  </div>
+                  {account.detail && <div className="broker-detail__note">{account.detail}</div>}
+                </td></tr>}
+              </Fragment>
+            );
+          })}</tbody>
+        </DataTable> : <EmptyState title="没有匹配的账户" description="调整搜索或状态筛选后重试。" />}
+        {isDemoMode && <p className="demo-hint">Demo 模式只展示示例状态；Gateway 与同步按钮在连接真实 API 后启用。</p>}
+      </section>
     </div>
   );
 }
 
-function BrokerRow({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="broker-row">
-      <span className="broker-row__label text-3">{label}</span>
-      <div className="broker-row__value">{children}</div>
-    </div>
-  );
+function Detail({ label, value, mono = false }: { label: string; value: string | null; mono?: boolean }) {
+  return <div className="broker-detail__item"><span>{label}</span><b className={mono ? "tabular" : ""}>{value ?? "—"}</b></div>;
 }

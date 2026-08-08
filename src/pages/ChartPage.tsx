@@ -5,6 +5,8 @@ import { useLiveQuotes } from "../hooks/useLiveQuotes";
 import { init, dispose, type Chart } from "klinecharts";
 import { ArrowLeft, RefreshCw, BarChart2, TrendingUp } from "lucide-react";
 import { api, type Candle, type Position } from "../api/client";
+import { demoHistory, demoQuote } from "../data/fixtures";
+import { isDemoMode } from "../platform";
 import { fmt } from "../utils/fmt";
 import { Spinner, Button, Segmented } from "../components/ui";
 import "./ChartPage.css";
@@ -258,22 +260,22 @@ export default function ChartPage() {
     isFetching,
   } = useQuery({
     queryKey: ["history", symbol, period, bar],
-    queryFn: () => api.quotes.history(symbol!, period, bar),
+    queryFn: () => isDemoMode ? Promise.resolve(demoHistory(symbol!)) : api.quotes.history(symbol!, period, bar),
     enabled: !!symbol,
     staleTime: 60_000,
   });
 
   const { data: quote } = useQuery({
     queryKey: ["quote-symbol", symbol],
-    queryFn: () => api.quotes.bySymbol(symbol!),
+    queryFn: () => isDemoMode ? Promise.resolve(demoQuote(symbol!)) : api.quotes.bySymbol(symbol!),
     enabled: !!symbol,
-    refetchInterval: 30_000,
+    refetchInterval: isDemoMode ? false : 30_000,
   });
 
   const { data: positions = [] } = useQuery({
     queryKey: ["positions"],
-    queryFn: api.positions,
-    refetchInterval: 30_000,
+    queryFn: () => isDemoMode ? Promise.resolve([]) : api.positions(),
+    refetchInterval: isDemoMode ? false : 30_000,
   });
 
   const candles = history?.candles ?? [];

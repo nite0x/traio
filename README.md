@@ -33,6 +33,16 @@ make deps
 make dev
 ```
 
+也可以分别启动 Web 或桌面模式：
+
+```bash
+npm run dev:web       # 普通浏览器，未配置 API 时进入明确的 Demo 模式
+npm run dev:desktop   # Tauri，继续启动本地 sidecar
+```
+
+Web 模式连接真实服务时可设置 `VITE_API_BASE` 与 `VITE_API_TOKEN`，并将
+`VITE_DEMO_MODE=false`。页面不会在浏览器中调用 Tauri API，也不会启动 sidecar。
+
 后端位于其他位置时：
 
 ```bash
@@ -46,6 +56,8 @@ make dev TRAIO_BACKEND_DIR=/absolute/path/to/traio
 ```bash
 make check
 make build
+npm run build:web
+npm run check
 ```
 
 发布产物位于 `src-tauri/target/release/bundle/`。生成的 sidecar、前端产物、Rust target 和 `node_modules` 均不会提交到 Git。

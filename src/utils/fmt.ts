@@ -1,4 +1,49 @@
 export const fmt = {
+  currency: (v?: number | null, currency = "USD", options?: { signed?: boolean; compact?: boolean }) => {
+    if (v == null || Number.isNaN(v)) return "—";
+    const formatted = new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency,
+      notation: options?.compact ? "compact" : "standard",
+      minimumFractionDigits: options?.compact ? 0 : 2,
+      maximumFractionDigits: options?.compact ? 1 : 2,
+    }).format(Math.abs(v));
+    if (!options?.signed) return v < 0 ? `−${formatted}` : formatted;
+    return `${v >= 0 ? "+" : "−"}${formatted}`;
+  },
+
+  percentage: (v?: number | null, signed = false) => {
+    if (v == null || Number.isNaN(v)) return "—";
+    const sign = signed ? (v >= 0 ? "+" : "−") : (v < 0 ? "−" : "");
+    return `${sign}${Math.abs(v).toFixed(2)}%`;
+  },
+
+  number: (v?: number | null, maximumFractionDigits = 2) => {
+    if (v == null || Number.isNaN(v)) return "—";
+    return new Intl.NumberFormat("zh-CN", { maximumFractionDigits }).format(v);
+  },
+
+  relativeTime: (value?: string | null) => {
+    if (!value) return "—";
+    const delta = Date.now() - new Date(value).getTime();
+    if (!Number.isFinite(delta)) return "—";
+    const minutes = Math.max(0, Math.floor(delta / 60_000));
+    if (minutes < 1) return "刚刚";
+    if (minutes < 60) return `${minutes} 分钟前`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours} 小时前`;
+    return new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(value));
+  },
+
+  dateTime: (value?: string | null) => {
+    if (!value) return "—";
+    const date = new Date(value);
+    if (!Number.isFinite(date.getTime())) return "—";
+    return new Intl.DateTimeFormat("zh-CN", {
+      month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false,
+    }).format(date);
+  },
+
   money: (v?: number) => {
     if (v == null) return "—";
     return new Intl.NumberFormat("zh-CN", {

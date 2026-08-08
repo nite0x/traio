@@ -1,9 +1,10 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { Save, RotateCcw, ExternalLink } from "lucide-react";
 import { api, Settings } from "../api/client";
 import { Card, Button, Input, Toast, SectionTitle, Toggle } from "../components/ui";
+import { PageHeader } from "../components/design-system";
+import { isDemoMode, openExternal } from "../platform";
 import "./SettingsPage.css";
 
 interface SchwabSettings {
@@ -69,15 +70,18 @@ export default function SettingsPage() {
     queryKey: ["schwab-status"],
     queryFn: api.schwab.status,
     refetchInterval: 5_000,
+    enabled: !isDemoMode,
   });
   const { data: alpaca, refetch: refetchAlpaca } = useQuery({
     queryKey: ["alpaca-status"],
     queryFn: api.alpaca.status,
     refetchInterval: 5_000,
+    enabled: !isDemoMode,
   });
   const { data, isLoading } = useQuery({
     queryKey: ["settings"],
     queryFn: api.settings.get,
+    enabled: !isDemoMode,
   });
 
   const [draft, setDraft] = useState("");
@@ -162,7 +166,7 @@ export default function SettingsPage() {
       queryClient.setQueryData(["settings"], saved);
       setDraft(JSON.stringify(saved, null, 2));
       const { url } = await api.schwab.oauthUrl();
-      await openUrl(url);
+      await openExternal(url);
     } catch (e) {
       const message = e instanceof TypeError && String(e).includes("Load failed")
         ? "无法连接 Traio 后端，请使用 make tauri-dev 启动应用"
@@ -199,11 +203,9 @@ export default function SettingsPage() {
 
   return (
     <div className="page">
-      <div className="page-header">
-        <div className="page-header__left">
-          <div className="page-header__title">设置</div>
-        </div>
-      </div>
+      <PageHeader title="设置" subtitle="券商认证、Gateway 管理与默认配置" />
+
+      {isDemoMode && <div className="settings-demo-note">Web Demo 模式不读取或保存本地凭证。配置 <span className="mono">VITE_API_BASE</span> 后可连接真实服务。</div>}
 
       {toastMsg && <Toast message={toastMsg.msg} type={toastMsg.type} />}
 

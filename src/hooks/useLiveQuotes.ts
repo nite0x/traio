@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, Quote } from "../api/client";
+import { isDemoMode } from "../platform";
 
 interface QuoteMessage {
   type: "quote";
@@ -23,7 +24,7 @@ export function useLiveQuotes(symbols: string[]) {
     .join(",");
 
   useEffect(() => {
-    if (!key) return;
+    if (!key || isDemoMode) return;
     let socket: WebSocket | null = null;
     let retry: ReturnType<typeof setTimeout> | null = null;
     let closed = false;

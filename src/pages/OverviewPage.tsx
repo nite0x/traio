@@ -1,133 +1,68 @@
-import { useQuery } from "@tanstack/react-query";
+import { ArrowRight } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { usePortfolioSnapshot } from "../data/queries";
 import {
-  AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceLine,
-} from "recharts";
-import { TrendingUp, TrendingDown } from "lucide-react";
-import { api, EquityPoint } from "../api/client";
-import { fmt } from "../utils/fmt";
-import { KpiCard, Spinner, SectionTitle } from "../components/ui";
-import "./OverviewPage.css";
-
-function chartDate(ts: string) {
-  const d = new Date(ts);
-  return `${d.getMonth() + 1}/${d.getDate()}`;
-}
-
-function CustomTooltip({ active, payload, label }: {
-  active?: boolean;
-  payload?: { value: number }[];
-  label?: string;
-}) {
-  if (!active || !payload?.length) return null;
-  return (
-    <div className="chart-tooltip">
-      <div className="chart-tooltip__date">{label ? chartDate(label) : ""}</div>
-      <div className="chart-tooltip__value mono">{fmt.money(payload[0].value)}</div>
-    </div>
-  );
-}
+  BrokerBadge, DataTable, EmptyState, ErrorState, LoadingState, MetricItem, Money,
+  PageHeader, Percentage, PerformanceCell, SectionHeading, SegmentedAllocationBar, SummaryStrip,
+} from "../components/design-system";
+import "./v2-pages.css";
 
 export default function OverviewPage() {
-  const { data, isLoading } = useQuery({
-    queryKey: ["equity"],
-    queryFn: api.equity,
-    refetchInterval: 30_000,
-  });
+  const navigate = useNavigate();
+  const portfolio = usePortfolioSnapshot();
+  if (portfolio.isLoading) return <LoadingState label="正在汇总资产…" />;
+  if (portfolio.isError) return <ErrorState error={portfolio.error} onRetry={() => void portfolio.refetch()} />;
+  if (!portfolio.data) return <EmptyState title="暂无资产数据" description="连接券商并完成首次同步后，这里会显示聚合资产。" />;
 
-  const s = data?.summary;
-  const points: EquityPoint[] = data?.points ?? [];
-  const pnlUp = (s?.unrealized_pnl ?? 0) >= 0;
-
-  if (isLoading) return <Spinner />;
-
+  const { summary, allocations, positions } = portfolio.data;
+  const unrealizedTone = (summary.unrealizedPnl ?? 0) >= 0 ? "positive" : "negative";
+  const dayTone = summary.dayPnl == null ? "default" : summary.dayPnl >= 0 ? "positive" : "negative";
   return (
-    <div className="page">
-      <div className="page-header">
-        <div className="page-header__left">
-          <div className="page-header__title">概览</div>
-        </div>
-        <div className="page-header__right">
-          {s && (
-            <div className={`overview-pnl-badge ${pnlUp ? "overview-pnl-badge--up" : "overview-pnl-badge--down"}`}>
-              {pnlUp ? <TrendingUp size={14} /> : <TrendingDown size={14} />}
-              <span className="mono">{fmt.money(s.unrealized_pnl)}</span>
-              <span className="overview-pnl-badge__label">浮动盈亏</span>
-            </div>
-          )}
-        </div>
-      </div>
+    <div className="page v2-page">
+      <PageHeader title="资产总览" updatedAt={summary.updatedAt} syncedAccounts={summary.syncedAccounts} />
 
-      <div className="overview-kpi-grid">
-        <KpiCard
-          label="净资产"
-          value={fmt.money(s?.net_liquidation)}
-          sub={s ? `购买力  ${fmt.money(s.buying_power)}` : undefined}
-          accent
-        />
-        <KpiCard
-          label="持仓市值"
-          value={fmt.money(s?.gross_position_value)}
-        />
-        <KpiCard
-          label="未实现盈亏"
-          value={fmt.money(s?.unrealized_pnl)}
-          valueClass={pnlUp ? "up" : "down"}
-        />
-        <KpiCard
-          label="现金余额"
-          value={fmt.money(s?.total_cash_value)}
-        />
-      </div>
+      <section className="net-worth-hero">
+        <span>总资产净值</span>
+        <strong className="tabular"><Money value={summary.netAssetValue} /></strong>
+        <small>基准币种 {summary.baseCurrency}</small>
+      </section>
 
-      {points.length > 1 && (
-        <div className="ui-card overview-chart-card">
-          <SectionTitle title="净资产走势" hint={`${points.length} 个数据点`} />
-          <div className="overview-chart">
-            <ResponsiveContainer width="100%" height={200}>
-              <AreaChart data={points} margin={{ top: 8, right: 4, left: 0, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="eg" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%"   stopColor="#6C5DD3" stopOpacity={0.22} />
-                    <stop offset="100%" stopColor="#6C5DD3" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <XAxis
-                  dataKey="time"
-                  tickFormatter={chartDate}
-                  tick={{ fill: "var(--text-3)", fontSize: 11, fontFamily: "var(--font-ui)" }}
-                  axisLine={false} tickLine={false}
-                />
-                <YAxis
-                  tickFormatter={(v) => fmt.compact(v)}
-                  tick={{ fill: "var(--text-3)", fontSize: 11, fontFamily: "var(--font-ui)" }}
-                  axisLine={false} tickLine={false} width={56}
-                />
-                <Tooltip content={<CustomTooltip />} />
-                {points[0] && (
-                  <ReferenceLine
-                    y={points[0].value}
-                    stroke="var(--border-strong)"
-                    strokeDasharray="4 3"
-                  />
-                )}
-                <Area
-                  type="monotone"
-                  dataKey="value"
-                  stroke="#6C5DD3"
-                  strokeWidth={2}
-                  fill="url(#eg)"
-                  dot={false}
-                  activeDot={{ r: 4, fill: "#6C5DD3", strokeWidth: 0 }}
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-      )}
+      <SummaryStrip>
+        <MetricItem label="可用现金" value={<Money value={summary.availableCash} />} hint="多币种折合" />
+        <MetricItem label="持仓市值" value={<Money value={summary.holdingsValue} />} hint="当前市场价值" />
+        <MetricItem label="未实现盈亏" value={<Money value={summary.unrealizedPnl} signed />} hint={<Percentage value={summary.unrealizedPnlPercent} signed />} tone={unrealizedTone} />
+        <MetricItem label="当日盈亏" value={<Money value={summary.dayPnl} signed />} hint={<Percentage value={summary.dayPnlPercent} signed />} tone={dayTone} />
+      </SummaryStrip>
 
-      {data?.warning && (
-        <div className="overview-warning">{data.warning}</div>
-      )}
+      <section className="page-section">
+        <SectionHeading title="券商资产分布" meta={allocations.length > 1 ? `${allocations.length} 家券商` : undefined} />
+        <SegmentedAllocationBar allocations={allocations} />
+      </section>
+
+      <section className="page-section">
+        <SectionHeading
+          title="重点持仓"
+          meta={`按持仓市值排序 · ${positions.length} 只标的`}
+          action={<button className="section-link" onClick={() => navigate("/holdings")}>查看全部持仓 <ArrowRight size={14} /></button>}
+        />
+        {positions.length ? (
+          <DataTable className="overview-table">
+            <colgroup><col style={{ width: "24%" }} /><col style={{ width: "16%" }} /><col style={{ width: "18%" }} /><col style={{ width: "27%" }} /><col style={{ width: "15%" }} /></colgroup>
+            <thead><tr><th>标的</th><th>券商</th><th className="align-right">持仓市值</th><th>收益表现</th><th className="align-right">组合占比</th></tr></thead>
+            <tbody>
+              {positions.slice(0, 6).map((position) => (
+                <tr key={position.symbol} data-clickable="true" onClick={() => navigate(`/chart/${position.symbol}`)}>
+                  <td><div className="symbol-cell"><b>{position.symbol}</b><span>{position.name ?? "名称待数据源补充"}</span></div></td>
+                  <td><div className="broker-stack">{position.brokers.map((broker) => <BrokerBadge key={broker} broker={broker} />)}</div></td>
+                  <td className="align-right tabular"><b><Money value={position.marketValue} /></b></td>
+                  <td><PerformanceCell performance={position.performance} /></td>
+                  <td><div className="weight-cell tabular"><Percentage value={position.portfolioWeight} /><span className="weight-track"><i style={{ width: `${Math.min(position.portfolioWeight * 4, 100)}%` }} /></span></div></td>
+                </tr>
+              ))}
+            </tbody>
+          </DataTable>
+        ) : <EmptyState title="暂无持仓" compact />}
+      </section>
     </div>
   );
 }

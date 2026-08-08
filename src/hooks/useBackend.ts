@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
+import { isDemoMode } from "../platform";
 
 type Status = "connecting" | "online" | "offline";
 
 export function useBackendStatus(pollMs = 5000) {
-  const [status, setStatus] = useState<Status>("connecting");
+  const [status, setStatus] = useState<Status>(isDemoMode ? "online" : "connecting");
 
   useEffect(() => {
+    if (isDemoMode) return;
     let cancelled = false;
 
     const check = async () => {

@@ -1,15 +1,17 @@
-import { invoke } from "@tauri-apps/api/core";
+import { getApiToken, isDesktop } from "../platform";
 
 export const BASE =
   import.meta.env.VITE_API_BASE ??
-  (import.meta.env.DEV ? "http://127.0.0.1:38181" : "http://127.0.0.1:38180");
+  (isDesktop
+    ? (import.meta.env.DEV ? "http://127.0.0.1:38181" : "http://127.0.0.1:38180")
+    : "");
 
 let tokenPromise: Promise<string> | undefined;
 
 async function apiToken(): Promise<string> {
   const configured = import.meta.env.VITE_API_TOKEN;
   if (configured) return configured;
-  if (!tokenPromise) tokenPromise = invoke<string>("api_token");
+  if (!tokenPromise) tokenPromise = getApiToken();
   return tokenPromise;
 }
 
@@ -83,6 +85,10 @@ export interface Position {
   realized_pnl: number;
   currency: string;
   account: string;
+  broker?: string;
+  name?: string;
+  daily_pnl?: number;
+  daily_pnl_pct?: number;
 }
 
 export interface EquityPoint {
@@ -216,7 +222,7 @@ export const api = {
     const token = await apiToken();
     return {
       url: `${base}/api/v1/ws?symbols=${encodeURIComponent(symbols.join(","))}`,
-      protocols: ["traio", token],
+      protocols: token ? ["traio", token] : ["traio"],
     };
   },
 

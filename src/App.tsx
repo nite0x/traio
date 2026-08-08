@@ -1,14 +1,21 @@
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { lazy, Suspense } from "react";
+import { BrowserRouter, Navigate, Routes, Route } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import Layout from "./components/Layout";
-import OverviewPage from "./pages/OverviewPage";
-import WatchPage from "./pages/WatchPage";
-import HoldingsPage from "./pages/HoldingsPage";
-import BrokerPage from "./pages/BrokerPage";
-import SettingsPage from "./pages/SettingsPage";
-import AnalysisPage from "./pages/AnalysisPage";
-import TodayPage from "./pages/TodayPage";
-import ChartPage from "./pages/ChartPage";
+import { LoadingState } from "./components/design-system";
+
+const OverviewPage = lazy(() => import("./pages/OverviewPage"));
+const HoldingsPage = lazy(() => import("./pages/HoldingsPage"));
+const CashPage = lazy(() => import("./pages/CashPage"));
+const BrokerPage = lazy(() => import("./pages/BrokerPage"));
+const TransactionsPage = lazy(() => import("./pages/TransactionsPage"));
+const SettingsPage = lazy(() => import("./pages/SettingsPage"));
+
+// Legacy capabilities remain reachable, but no longer inflate the overview bundle.
+const WatchPage = lazy(() => import("./pages/WatchPage"));
+const AnalysisPage = lazy(() => import("./pages/AnalysisPage"));
+const TodayPage = lazy(() => import("./pages/TodayPage"));
+const ChartPage = lazy(() => import("./pages/ChartPage"));
 
 const qc = new QueryClient({
   defaultOptions: {
@@ -20,18 +27,24 @@ export default function App() {
   return (
     <QueryClientProvider client={qc}>
       <BrowserRouter>
-        <Routes>
-          <Route element={<Layout />}>
-            <Route index element={<OverviewPage />} />
-            <Route path="today" element={<TodayPage />} />
-            <Route path="watch" element={<WatchPage />} />
-            <Route path="chart/:symbol" element={<ChartPage />} />
-            <Route path="holdings" element={<HoldingsPage />} />
-            <Route path="analysis" element={<AnalysisPage />} />
-            <Route path="broker" element={<BrokerPage />} />
-            <Route path="settings" element={<SettingsPage />} />
-          </Route>
-        </Routes>
+        <Suspense fallback={<div className="route-loading"><LoadingState /></div>}>
+          <Routes>
+            <Route element={<Layout />}>
+              <Route index element={<OverviewPage />} />
+              <Route path="holdings" element={<HoldingsPage />} />
+              <Route path="cash" element={<CashPage />} />
+              <Route path="brokers" element={<BrokerPage />} />
+              <Route path="broker" element={<Navigate to="/brokers" replace />} />
+              <Route path="transactions" element={<TransactionsPage />} />
+              <Route path="settings" element={<SettingsPage />} />
+              <Route path="today" element={<TodayPage />} />
+              <Route path="watch" element={<WatchPage />} />
+              <Route path="analysis" element={<AnalysisPage />} />
+              <Route path="chart/:symbol" element={<ChartPage />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Route>
+          </Routes>
+        </Suspense>
       </BrowserRouter>
     </QueryClientProvider>
   );
