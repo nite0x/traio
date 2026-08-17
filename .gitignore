@@ -33,3 +33,8 @@ src-tauri/binaries/*
 *.njsproj
 *.sln
 *.sw?
+
+# Design references and generated visual QA are managed in traio-doc
+artifacts/
+design/
+design-qa.md

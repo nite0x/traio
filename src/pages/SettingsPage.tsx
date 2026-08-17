@@ -1,10 +1,12 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Save, RotateCcw, ExternalLink } from "lucide-react";
+import { Save, RotateCcw, ExternalLink, ServerCog } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { api, Settings } from "../api/client";
 import { Card, Button, Input, Toast, SectionTitle, Toggle } from "../components/ui";
 import { PageHeader } from "../components/design-system";
 import { isDemoMode, openExternal } from "../platform";
+import IBKRConnectionsPanel from "./IBKRConnectionsPanel";
 import "./SettingsPage.css";
 
 interface SchwabSettings {
@@ -65,6 +67,7 @@ function readBrokerSync(settings: Settings): BrokerSyncSettings {
 }
 
 export default function SettingsPage() {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { data: schwab, refetch: refetchSchwab } = useQuery({
     queryKey: ["schwab-status"],
@@ -217,6 +220,9 @@ export default function SettingsPage() {
               ? "账户、现金、持仓与当日表现会定时独立同步"
               : "自动同步已关闭"}
           />
+          <div className="settings-card__actions">
+            <Button icon={<ServerCog size={14} />} onClick={() => navigate("/settings/gateways")}>管理 Gateway</Button>
+          </div>
         </div>
 
         <div className="settings-sync-list">
@@ -229,6 +235,9 @@ export default function SettingsPage() {
             onChange={(enabled) => saveBrokerSync({ ...brokerSync, enabled })}
           />
         </div>
+
+        <div className="settings-card__divider" />
+        <IBKRConnectionsPanel />
       </Card>
 
       <Card className="settings-card">

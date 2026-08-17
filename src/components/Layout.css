@@ -2,7 +2,8 @@
 .sidebar { width: var(--sidebar-w); height: 100vh; flex: none; display: flex; flex-direction: column; overflow: hidden; background: rgba(255,254,250,.92); border-right: 1px solid var(--border); }
 .sidebar__header { height: 96px; flex: none; display: flex; align-items: center; gap: 12px; padding: 24px 20px 12px; user-select: none; }
 .titlebar-drag { position: fixed; z-index: 20; top: 0; left: 0; width: var(--sidebar-w); height: 34px; }
-.sidebar__logo { width: 42px; height: 42px; flex: none; display: grid; place-items: center; border-radius: 11px; background: #141714; color: white; box-shadow: 0 3px 9px rgba(15,20,16,.12); }
+.sidebar__logo { width: 42px; height: 42px; flex: none; display: block; overflow: hidden; border-radius: 11px; background: #101010; box-shadow: 0 3px 9px rgba(15,20,16,.12); }
+.sidebar__logo img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .sidebar__identity { min-width: 0; display: grid; gap: 4px; }
 .sidebar__identity strong { font-size: 16px; letter-spacing: -.02em; }
 .sidebar__identity small { color: var(--text-2); font-size: 11px; white-space: nowrap; }

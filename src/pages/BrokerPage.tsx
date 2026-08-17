@@ -1,4 +1,4 @@
-import { ChevronDown, RefreshCw, Search, Settings2, Play, Square } from "lucide-react";
+import { ChevronDown, RefreshCw, Search, Settings2 } from "lucide-react";
 import { Fragment, useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
@@ -28,13 +28,8 @@ export default function BrokerPage() {
     void queryClient.invalidateQueries({ queryKey: ["portfolio-snapshot"] });
   };
   const action = useMutation({
-    mutationFn: async (kind: "start" | "stop" | "reconnect" | "sync") => {
-      if (kind === "start") return api.ibkr.start();
-      if (kind === "stop") return api.ibkr.stop();
-      if (kind === "reconnect") return api.ibkr.reconnect();
-      return api.brokers.sync();
-    },
-    onSuccess: (_, kind) => { invalidate(); setNotice(kind === "sync" ? "已触发账户同步" : "Gateway 操作已提交"); setTimeout(() => setNotice(null), 2600); },
+    mutationFn: api.brokers.sync,
+    onSuccess: () => { invalidate(); setNotice("已触发账户同步"); setTimeout(() => setNotice(null), 2600); },
     onError: (error) => { setNotice(String(error)); setTimeout(() => setNotice(null), 4000); },
   });
   const accounts = useMemo(() => (accountsQuery.data ?? []).filter((account) => {
@@ -42,8 +37,6 @@ export default function BrokerPage() {
     return (status === "all" || account.status === status) && (!needle || account.accountName.toLowerCase().includes(needle) || account.brokerName.toLowerCase().includes(needle));
   }), [accountsQuery.data, query, status]);
 
-  if (accountsQuery.isLoading) return <LoadingState label="正在读取券商账户…" />;
-  if (accountsQuery.isError) return <ErrorState error={accountsQuery.error} onRetry={() => void accountsQuery.refetch()} />;
   const all = accountsQuery.data ?? [];
   const totalAssets = all.reduce((sum, account) => sum + (account.assets ?? 0), 0) || portfolio.data?.summary.netAssetValue || null;
   const totalCash = all.some((account) => account.availableCash != null) ? all.reduce((sum, account) => sum + (account.availableCash ?? 0), 0) : portfolio.data?.summary.availableCash ?? null;
@@ -55,7 +48,7 @@ export default function BrokerPage() {
         title="券商账户"
         subtitle="管理连接、权限与同步"
         updatedAt={portfolio.data?.summary.updatedAt}
-        actions={<button className="button-v2" disabled={isDemoMode || action.isPending} onClick={() => action.mutate("sync")}><RefreshCw size={14} className={action.isPending ? "spin" : ""} />重新同步</button>}
+        actions={<button className="button-v2" disabled={isDemoMode || action.isPending} onClick={() => action.mutate()}><RefreshCw size={14} className={action.isPending ? "spin" : ""} />重新同步</button>}
       />
       {notice && <div className="inline-notice">{notice}</div>}
       <SummaryStrip>
@@ -73,7 +66,7 @@ export default function BrokerPage() {
             <FieldControl><select value={status} onChange={(event) => setStatus(event.target.value as "all" | BrokerConnectionState)}><option value="all">全部状态</option><option value="connected">正常</option><option value="attention">需处理</option><option value="disconnected">已断开</option></select></FieldControl>
           </div>
         </div>
-        {accounts.length ? <DataTable className="broker-table">
+        {accountsQuery.isLoading ? <LoadingState label="正在读取券商账户…" /> : accountsQuery.isError ? <ErrorState error={accountsQuery.error} onRetry={() => void accountsQuery.refetch()} /> : accounts.length ? <DataTable className="broker-table">
           <colgroup><col style={{ width: "20%" }} /><col style={{ width: "19%" }} /><col style={{ width: "13%" }} /><col style={{ width: "10%" }} /><col style={{ width: "14%" }} /><col style={{ width: "16%" }} /><col style={{ width: "8%" }} /></colgroup>
           <thead><tr><th>账户</th><th>资产与占比</th><th className="align-right">可用现金</th><th className="align-right">持仓</th><th>账户权限</th><th>同步状态</th><th className="align-right">操作</th></tr></thead>
           <tbody>{accounts.map((account, index) => {
@@ -97,12 +90,6 @@ export default function BrokerPage() {
                     <Detail label="账户 ID" value={account.maskedAccountId} mono />
                     <Detail label="支持币种" value={account.supportedCurrencies.length ? account.supportedCurrencies.join(" · ") : null} />
                     <div className="broker-detail__actions">
-                      {account.broker === "ibkr" && <>
-                        {account.status === "disconnected"
-                          ? <button className="button-v2 button-v2--primary" disabled={isDemoMode || action.isPending} onClick={(event) => { event.stopPropagation(); action.mutate("start"); }}><Play size={13} />启动 Gateway</button>
-                          : <button className="button-v2" disabled={isDemoMode || action.isPending} onClick={(event) => { event.stopPropagation(); action.mutate("stop"); }}><Square size={12} />停止 Gateway</button>}
-                        <button className="button-v2" disabled={isDemoMode || action.isPending} onClick={(event) => { event.stopPropagation(); action.mutate("reconnect"); }}><RefreshCw size={13} />重新连接</button>
-                      </>}
                       <button className="button-v2" onClick={(event) => { event.stopPropagation(); navigate("/settings"); }}><Settings2 size={13} />连接设置</button>
                     </div>
                   </div>
@@ -112,7 +99,7 @@ export default function BrokerPage() {
             );
           })}</tbody>
         </DataTable> : <EmptyState title="没有匹配的账户" description="调整搜索或状态筛选后重试。" />}
-        {isDemoMode && <p className="demo-hint">Demo 模式只展示示例状态；Gateway 与同步按钮在连接真实 API 后启用。</p>}
+        {isDemoMode && <p className="demo-hint">Demo 模式只展示示例状态；连接和同步操作在连接真实 API 后启用。</p>}
       </section>
     </div>
   );

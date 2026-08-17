@@ -94,6 +94,8 @@
 .state-view span { max-width: 460px; font-size: 12px; line-height: 1.6; }
 .state-view--compact { min-height: 78px; flex-direction: row; }
 .state-view--error svg { color: var(--negative); }
+.data-warnings { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border: 1px solid rgba(170, 108, 10, .22); border-radius: 8px; background: rgba(249, 237, 217, .55); color: #7f520b; font-size: 12px; line-height: 1.55; }
+.data-warnings svg { flex: none; margin-top: 1px; }
 .text-button { border: 0; background: none; color: var(--positive); font: inherit; font-size: 12px; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
 
 .field-control { height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 11px; border: 1px solid var(--border-strong); border-radius: 8px; background: rgba(255,255,255,.55); color: var(--text-2); }

@@ -1,10 +1,11 @@
 import { getApiToken, isDesktop } from "../platform";
 
-export const BASE =
-  import.meta.env.VITE_API_BASE ??
+const configuredBase = import.meta.env.VITE_API_BASE ??
   (isDesktop
     ? (import.meta.env.DEV ? "http://127.0.0.1:38181" : "http://127.0.0.1:38180")
     : "");
+
+export const BASE = configuredBase.trim().replace(/\/+$/, "");
 
 let tokenPromise: Promise<string> | undefined;
 
@@ -29,6 +30,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     const body = await res.text();
     throw new Error(`${res.status} ${body}`);
   }
+  if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
 }
 
@@ -75,7 +77,15 @@ export interface SchwabStatus {
 }
 
 export interface Position {
+	broker_account_id?: number;
+	connection_id?: number;
+	instrument_id?: number;
+	external_id?: string;
+	asset_type?: string;
+	market?: string;
+	exchange?: string;
   symbol: string;
+	name?: string;
   conid: number;
   quantity: number;
   avg_cost: number;
@@ -86,9 +96,75 @@ export interface Position {
   currency: string;
   account: string;
   broker?: string;
-  name?: string;
   daily_pnl?: number;
   daily_pnl_pct?: number;
+	synced_at?: string;
+}
+
+export interface PortfolioAggregatedPosition {
+	position_id: string;
+	instrument_id: number;
+	asset_type: string;
+	market: string;
+	symbol: string;
+	name?: string;
+	currency: string;
+	quantity: number;
+	average_cost: number;
+	cost_basis: number;
+	market_price: number;
+	market_value: number;
+	portfolio_weight: number;
+	unrealized_pnl: number;
+	unrealized_pnl_percent?: number;
+	realized_pnl: number;
+	daily_pnl?: number;
+	daily_pnl_percent?: number;
+	brokers: string[];
+	legs: Position[];
+	synced_at?: string;
+}
+
+export interface PortfolioSnapshotSummary {
+  net_asset_value: number;
+  available_cash: number;
+  holdings_value: number;
+  unrealized_pnl: number;
+  unrealized_pnl_percent?: number;
+  daily_pnl: number;
+  daily_pnl_percent?: number;
+  base_currency: string;
+  updated_at?: string;
+  synced_accounts: number;
+}
+
+export interface PortfolioSnapshotAllocation {
+  broker: string;
+  amount: number;
+  percentage: number;
+}
+
+export interface PortfolioCashBalance {
+  broker: string;
+  account: string;
+  currency: string;
+  total: number;
+  settled: number;
+  exchange_rate: number;
+  is_base_currency: boolean;
+  synced_at: string;
+}
+
+export interface PortfolioOverviewResponse {
+  summary: PortfolioSnapshotSummary;
+  allocations: PortfolioSnapshotAllocation[];
+  warnings: string[];
+}
+
+export interface PortfolioCashResponse {
+  summary: PortfolioSnapshotSummary;
+  cash_balances: PortfolioCashBalance[];
+  warnings: string[];
 }
 
 export interface EquityPoint {
@@ -126,6 +202,70 @@ export interface IBKRStatus {
   pinned_version?: string;
   install_verified: boolean;
   rollback_available: boolean;
+}
+
+export interface IBKRGateway {
+  id: number;
+  gateway_key: string;
+  name: string;
+  gateway_url: string;
+  gateway_dir: string;
+  gateway_port: number;
+  lifecycle: "managed" | "persistent";
+  enabled: boolean;
+}
+
+export type IBKRGatewayInput = Omit<IBKRGateway, "id">;
+
+export interface IBKRGatewayDefaults {
+  runtime_dir: string;
+  gateway_root: string;
+  gateway_dir: string;
+  gateway_port: number;
+  gateway_url: string;
+  lifecycle: "managed" | "persistent";
+}
+
+export interface IBKRGatewayStatus extends IBKRStatus {
+  lifecycle: "managed" | "persistent";
+  login_mode: string;
+  login_url?: string;
+  auth_message?: string;
+}
+
+export interface BrokerConnection {
+  id: number;
+  provider_id: number;
+  provider_code: string;
+  connection_key: string;
+  name: string;
+  provider_user_id?: string;
+  username?: string;
+  environment: string;
+  auth_type: string;
+  config: Record<string, unknown>;
+  configured_secret_keys: string[];
+  enabled: boolean;
+  status: "connected" | "disconnected" | string;
+  last_authenticated_at?: string;
+}
+
+export interface BrokerConnectionInput {
+  connection_key: string;
+  name: string;
+  provider_user_id?: string;
+  username?: string;
+  environment: string;
+  auth_type: string;
+  config: Record<string, unknown>;
+  secrets: Record<string, string>;
+  enabled: boolean;
+}
+
+export interface BrokerLoginAction {
+  url?: string;
+  authenticated: boolean;
+  account_id?: string;
 }
 
 export interface AlpacaStatus {
@@ -245,15 +385,37 @@ export const api = {
       request<WatchlistItem[]>(`/api/v1/instruments/search?q=${encodeURIComponent(q)}`),
   },
 
-  positions: () => request<Position[]>("/api/v1/positions"),
+  portfolio: {
+    overview: () => request<PortfolioOverviewResponse>("/api/v1/portfolio/overview"),
+    positions: () => request<PortfolioAggregatedPosition[]>("/api/v1/portfolio/positions"),
+    cash: () => request<PortfolioCashResponse>("/api/v1/portfolio/cash"),
+  },
 
   brokers: {
     sync: () =>
-      request<{ status: "synced" }>("/api/v1/brokers/sync", {
+      request<{ status: "synced" }>("/api/v1/portfolio/sync", {
         method: "POST",
       }),
     status: () =>
-      request<BrokerSyncStatus[]>("/api/v1/brokers/sync-status"),
+      request<BrokerSyncStatus[]>("/api/v1/portfolio/sync-status"),
+    connections: (provider?: string) =>
+      request<BrokerConnection[]>(`/api/v1/broker-connections${provider ? `?provider=${encodeURIComponent(provider)}` : ""}`),
+    createConnection: (provider: string, input: BrokerConnectionInput) =>
+      request<BrokerConnection>(`/api/v1/brokers/${encodeURIComponent(provider)}/connections`, {
+        method: "POST",
+        body: JSON.stringify(input),
+      }),
+    loginConnection: (connectionId: number) =>
+      request<BrokerLoginAction>(`/api/v1/broker-connections/${connectionId}/login`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      }),
+    connectionAuthStatus: (connectionId: number) =>
+      request<BrokerLoginAction>(`/api/v1/broker-connections/${connectionId}/auth/status`),
+    syncConnection: (connectionId: number) =>
+      request<{ status: "synced"; connection_id: number }>(`/api/v1/broker-connections/${connectionId}/sync`, {
+        method: "POST",
+      }),
   },
 
   equity: () => request<EquityResponse>("/api/v1/account/equity"),
@@ -274,6 +436,35 @@ export const api = {
       request<{ status: string }>("/api/v1/ibkr/gateway/upgrade", { method: "POST" }),
     rollback: () =>
       request<{ status: string }>("/api/v1/ibkr/gateway/rollback", { method: "POST" }),
+    gateways: {
+      list: () => request<IBKRGateway[]>("/api/v1/ibkr/gateways"),
+      defaults: (gatewayKey: string) =>
+        request<IBKRGatewayDefaults>(`/api/v1/ibkr/gateways/defaults?gateway_key=${encodeURIComponent(gatewayKey)}`),
+      create: (input: IBKRGatewayInput) =>
+        request<IBKRGateway>("/api/v1/ibkr/gateways", {
+          method: "POST",
+          body: JSON.stringify(input),
+        }),
+      update: (gatewayId: number, input: IBKRGatewayInput) =>
+        request<IBKRGateway>(`/api/v1/ibkr/gateways/${gatewayId}`, {
+          method: "PUT",
+          body: JSON.stringify(input),
+        }),
+      delete: (gatewayId: number, deleteFiles: boolean) =>
+        request<void>(`/api/v1/ibkr/gateways/${gatewayId}?delete_files=${deleteFiles}`, { method: "DELETE" }),
+      status: (gatewayId: number) =>
+        request<IBKRGatewayStatus>(`/api/v1/ibkr/gateways/${gatewayId}/status`),
+      start: (gatewayId: number) =>
+        request<{ status: string }>(`/api/v1/ibkr/gateways/${gatewayId}/start`, { method: "POST" }),
+      stop: (gatewayId: number, keepSession: boolean) =>
+        request<{ status: string; session_preserved: boolean }>(`/api/v1/ibkr/gateways/${gatewayId}/stop?keep_session=${keepSession}`, { method: "POST" }),
+      reconnect: (gatewayId: number) =>
+        request<{ status: string }>(`/api/v1/ibkr/gateways/${gatewayId}/reconnect`, { method: "POST" }),
+      upgrade: (gatewayId: number) =>
+        request<{ status: string }>(`/api/v1/ibkr/gateways/${gatewayId}/upgrade`, { method: "POST" }),
+      rollback: (gatewayId: number) =>
+        request<{ status: string }>(`/api/v1/ibkr/gateways/${gatewayId}/rollback`, { method: "POST" }),
+    },
   },
 
   settings: {

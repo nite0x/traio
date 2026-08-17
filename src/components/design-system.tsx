@@ -11,12 +11,13 @@ export const BROKER_LABEL: Record<BrokerId, string> = {
   unknown: "聚合账户",
 };
 
-export function PageHeader({ title, subtitle, updatedAt, syncedAccounts, actions }: {
+export function PageHeader({ title, subtitle, updatedAt, syncedAccounts, actions, showSync = true }: {
   title: string;
   subtitle?: string;
   updatedAt?: string | null;
   syncedAccounts?: number | null;
   actions?: ReactNode;
+  showSync?: boolean;
 }) {
   const syncText = updatedAt
     ? `${syncedAccounts != null ? `${syncedAccounts} 个账户已同步 · ` : ""}更新于 ${fmt.relativeTime(updatedAt)}`
@@ -28,7 +29,7 @@ export function PageHeader({ title, subtitle, updatedAt, syncedAccounts, actions
         {subtitle && <p>{subtitle}</p>}
       </div>
       <div className="v2-page-header__right">
-        <span className="v2-sync-copy">{syncText}</span>
+        {showSync && <span className="v2-sync-copy">{syncText}</span>}
         {actions}
       </div>
     </header>
@@ -166,6 +167,16 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
       <b>数据加载失败</b>
       <span>{error instanceof Error ? error.message : String(error)}</span>
       {onRetry && <button className="text-button" onClick={onRetry}><RefreshCw size={13} />重新加载</button>}
+    </div>
+  );
+}
+
+export function DataWarnings({ warnings }: { warnings?: string[] }) {
+  if (!warnings?.length) return null;
+  return (
+    <div className="data-warnings" role="status">
+      <AlertCircle size={16} />
+      <span>{warnings.join("；")}</span>
     </div>
   );
 }

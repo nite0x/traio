@@ -9,8 +9,12 @@ export function usePortfolioSnapshot() {
     queryKey: ["portfolio-snapshot", isDemoMode ? "demo" : "api"],
     queryFn: async () => {
       if (isDemoMode) return demoPortfolio;
-      const [equity, positions] = await Promise.all([api.equity(), api.positions()]);
-      return adaptPortfolio(equity, positions);
+      const [overview, positions, cash] = await Promise.all([
+        api.portfolio.overview(),
+        api.portfolio.positions(),
+        api.portfolio.cash(),
+      ]);
+      return adaptPortfolio(overview, positions, cash);
     },
     refetchInterval: isDemoMode ? false : 30_000,
   });

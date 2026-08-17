@@ -1,7 +1,7 @@
 import { useCashSnapshot } from "../data/queries";
 import { fmt } from "../utils/fmt";
 import {
-  DataTable, EmptyState, ErrorState, LoadingState, MetricItem, Money, PageHeader,
+  DataTable, DataWarnings, EmptyState, ErrorState, LoadingState, MetricItem, Money, PageHeader,
   Percentage, SectionHeading, SegmentedAllocationBar, SummaryStrip,
 } from "../components/design-system";
 import "./v2-pages.css";
@@ -15,10 +15,11 @@ export default function CashPage() {
   return (
     <div className="page v2-page">
       <PageHeader title="现金与币种" updatedAt={data.updatedAt} />
+	  <DataWarnings warnings={data.warnings} />
       <SummaryStrip>
         <MetricItem label="可用现金" value={<Money value={data.availableCash} />} hint={`基准币种 ${data.baseCurrency}`} />
         <MetricItem label="基准币种现金" value={<Money value={data.baseCurrencyCash} />} hint={<Percentage value={data.availableCash ? (data.baseCurrencyCash ?? 0) / data.availableCash * 100 : null} />} />
-        <MetricItem label="非基准币种折算" value={<Money value={data.foreignCurrencyUsd} />} hint={data.foreignCurrencyUsd == null ? "等待币种明细接口" : "按同步汇率折算"} />
+		<MetricItem label="非基准币种折算" value={<Money value={data.foreignCurrencyUsd} />} hint="按同步汇率折算" />
         <MetricItem label="现金占净值" value={<Percentage value={data.cashToNetAssetPercent} />} hint="基于当前同步净值" />
       </SummaryStrip>
       <section className="page-section"><SectionHeading title="券商现金分布" /><SegmentedAllocationBar allocations={data.allocations} /></section>

@@ -1,13 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { TrendingUp } from "lucide-react";
-import { api, Position, AccountSummary } from "../api/client";
+import { api, type PortfolioAggregatedPosition, type AccountSummary } from "../api/client";
 import { fmt } from "../utils/fmt";
 import { SectionTitle, Spinner } from "../components/ui";
 import "./AnalysisPage.css";
 
 // ── Derived analytics ─────────────────────────────────────────────────────────
 
-interface PositionWithWeight extends Position {
+interface PositionWithWeight extends PortfolioAggregatedPosition {
   weight: number;
   annualVolatility?: number;
   ytdPct?: number;
@@ -23,7 +23,7 @@ function isTech(symbol: string) {
   return TECH_SYMBOLS.has(symbol.toUpperCase());
 }
 
-function enrichPositions(positions: Position[], totalValue: number): PositionWithWeight[] {
+function enrichPositions(positions: PortfolioAggregatedPosition[], totalValue: number): PositionWithWeight[] {
   return positions.map((p) => ({
     ...p,
     weight: totalValue > 0 ? (p.market_value / totalValue) * 100 : 0,
@@ -54,7 +54,7 @@ function EvalTag({ label, variant }: { label: string; variant: TagVariant }) {
 }
 
 function evalTagForPosition(p: PositionWithWeight): { label: string; variant: TagVariant } | null {
-  const pnlPct = p.avg_cost > 0 ? ((p.market_price - p.avg_cost) / p.avg_cost) * 100 : 0;
+  const pnlPct = p.average_cost > 0 ? ((p.market_price - p.average_cost) / p.average_cost) * 100 : 0;
   if (pnlPct <= -15) return { label: `浮亏 ${fmt.pct(pnlPct)}  高位`, variant: "down" };
   if (pnlPct >= 40)  return { label: `浮盈 +${fmt.pct(pnlPct)}  高位`, variant: "warn" };
   if (pnlPct >= 10)  return { label: `YTD +${fmt.pct(pnlPct)}  强势`, variant: "up" };
@@ -89,25 +89,25 @@ function buildSuggestions(
 
   // Losing positions
   const bigLosers = positions.filter((p) => {
-    const pct = p.avg_cost > 0 ? ((p.market_price - p.avg_cost) / p.avg_cost) * 100 : 0;
+    const pct = p.average_cost > 0 ? ((p.market_price - p.average_cost) / p.average_cost) * 100 : 0;
     return pct <= -12;
   });
   bigLosers.forEach((p) => {
-    const pct = ((p.market_price - p.avg_cost) / p.avg_cost) * 100;
+    const pct = ((p.market_price - p.average_cost) / p.average_cost) * 100;
     items.push({
       index: items.length + 1,
       title: `考虑是否止损或减持 ${p.symbol}`,
-      body: `浮亏 ${fmt.money(Math.abs(p.unrealized_pnl))}（${fmt.pct(pct)}），均价 ${fmt.price(p.avg_cost)} vs 当前 ${fmt.price(p.market_price)}。持有逻辑需重新确认。`,
+      body: `浮亏 ${fmt.money(Math.abs(p.unrealized_pnl))}（${fmt.pct(pct)}），均价 ${fmt.price(p.average_cost)} vs 当前 ${fmt.price(p.market_price)}。持有逻辑需重新确认。`,
     });
   });
 
   // Big winners — consider locking profit
   const bigWinners = positions.filter((p) => {
-    const pct = p.avg_cost > 0 ? ((p.market_price - p.avg_cost) / p.avg_cost) * 100 : 0;
+    const pct = p.average_cost > 0 ? ((p.market_price - p.average_cost) / p.average_cost) * 100 : 0;
     return pct >= 35 && p.weight > 3;
   });
   bigWinners.forEach((p) => {
-    const pct = ((p.market_price - p.avg_cost) / p.avg_cost) * 100;
+    const pct = ((p.market_price - p.average_cost) / p.average_cost) * 100;
     items.push({
       index: items.length + 1,
       title: `${p.symbol} 可考虑设置止盈`,
@@ -132,7 +132,7 @@ function buildSuggestions(
 export default function AnalysisPage() {
   const { data: positions = [], isLoading: posLoading } = useQuery({
     queryKey: ["positions"],
-    queryFn: api.positions,
+    queryFn: api.portfolio.positions,
     refetchInterval: 30_000,
   });
 

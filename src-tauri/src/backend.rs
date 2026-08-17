@@ -9,6 +9,8 @@ use tauri_plugin_shell::ShellExt;
 
 const PROD_SERVER_PORT: u16 = 38180;
 const DEV_SERVER_PORT: u16 = 38181;
+const PROD_GATEWAY_PORT: u16 = 5780;
+const DEV_GATEWAY_PORT: u16 = 5680;
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
 
 pub struct BackendChild(pub Mutex<Option<CommandChild>>);
@@ -23,13 +25,15 @@ pub fn ensure_started(app: &AppHandle) -> Result<String, String> {
 
     std::fs::create_dir_all(&runtime_dir).map_err(|e| e.to_string())?;
     let port = server_port();
+    let gateway_port = gateway_port();
 
     let sidecar = app
         .shell()
         .sidecar("traio-server")
         .map_err(|e| format!("resolve traio-server sidecar: {e}"))?
         .env("TRAIO_RUNTIME_DIR", &runtime_dir)
-        .env("TRAIO_SERVER_PORT", port.to_string());
+        .env("TRAIO_SERVER_PORT", port.to_string())
+        .env("TRAIO_IBKR_GATEWAY_PORT", gateway_port.to_string());
 
     let (_rx, child) = sidecar
         .spawn()
@@ -102,6 +106,21 @@ fn server_addr() -> SocketAddr {
     format!("127.0.0.1:{}", server_port())
         .parse()
         .expect("valid server addr")
+}
+
+fn gateway_port() -> u16 {
+    if let Ok(value) = std::env::var("TRAIO_IBKR_GATEWAY_PORT") {
+        if let Ok(port) = value.parse::<u16>() {
+            if port > 0 {
+                return port;
+            }
+        }
+    }
+    if cfg!(debug_assertions) {
+        DEV_GATEWAY_PORT
+    } else {
+        PROD_GATEWAY_PORT
+    }
 }
 
 fn server_healthy() -> bool {

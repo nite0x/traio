@@ -52,7 +52,9 @@ export default function Layout() {
       <div className="titlebar-drag" ref={dragRef} />
       <nav className="sidebar">
         <div className="sidebar__header">
-          <span className="sidebar__logo"><Landmark size={19} strokeWidth={1.8} /></span>
+          <span className="sidebar__logo">
+            <img src="/traio-icon.png" alt="" aria-hidden="true" />
+          </span>
           <span className="sidebar__identity">
             <strong>Traio</strong>
             <small>资产台 · 多券商聚合</small>

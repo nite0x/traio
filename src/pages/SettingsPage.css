@@ -4,6 +4,8 @@
 .settings-card__actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 .settings-form { display: grid; gap: 14px; padding-top: 4px; }
 .settings-sync-list { display: grid; gap: 12px; padding-top: 4px; }
+.settings-card__divider { height: 1px; margin: 4px 0; background: var(--border); }
+.settings-connection-section { min-width: 0; display: flex; flex-direction: column; gap: 16px; padding-top: 4px; }
 .settings-field { display: grid; gap: 7px; }
 .settings-field__label { color: var(--text-2); font-size: 11.5px; font-weight: 600; }
 .settings-field__hint { color: var(--text-3); font-size: 10.5px; line-height: 1.45; }

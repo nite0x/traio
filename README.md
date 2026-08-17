@@ -6,6 +6,7 @@ Traio 的独立桌面客户端，基于 React、TypeScript、Vite 和 Tauri。�
 
 - 本仓库包含桌面 UI、Rust/Tauri 壳、图标和桌面端构建配置。
 - Go 后端保留在独立的 `traio` 仓库中，不复制到本仓库。
+- 设计参考、视觉 QA 报告和截图统一保存在 [`traio-doc`](https://github.com/nite0x/traio-doc) 中。
 - 开发和打包时，`Makefile` 会从后端仓库编译 sidecar；默认后端路径为相邻目录 `../traio`。
 
 ## 环境要求

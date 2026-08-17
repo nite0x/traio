@@ -2,7 +2,7 @@ import { ArrowRight } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { usePortfolioSnapshot } from "../data/queries";
 import {
-  BrokerBadge, DataTable, EmptyState, ErrorState, LoadingState, MetricItem, Money,
+  BrokerBadge, DataTable, DataWarnings, EmptyState, ErrorState, LoadingState, MetricItem, Money,
   PageHeader, Percentage, PerformanceCell, SectionHeading, SegmentedAllocationBar, SummaryStrip,
 } from "../components/design-system";
 import "./v2-pages.css";
@@ -20,6 +20,7 @@ export default function OverviewPage() {
   return (
     <div className="page v2-page">
       <PageHeader title="资产总览" updatedAt={summary.updatedAt} syncedAccounts={summary.syncedAccounts} />
+	  <DataWarnings warnings={portfolio.data.warnings} />
 
       <section className="net-worth-hero">
         <span>总资产净值</span>

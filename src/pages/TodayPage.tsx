@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { TrendingUp, TrendingDown } from "lucide-react";
-import { api, Position } from "../api/client";
+import { api, type PortfolioAggregatedPosition } from "../api/client";
 import { fmt } from "../utils/fmt";
 import { useLiveQuotes } from "../hooks/useLiveQuotes";
 import { KpiCard, Spinner, EmptyState } from "../components/ui";
@@ -8,8 +8,8 @@ import "./TodayPage.css";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-function pnlPct(p: Position) {
-  return p.avg_cost > 0 ? ((p.market_price - p.avg_cost) / p.avg_cost) * 100 : 0;
+function pnlPct(p: PortfolioAggregatedPosition) {
+  return p.average_cost > 0 ? ((p.market_price - p.average_cost) / p.average_cost) * 100 : 0;
 }
 
 // Estimate annualized volatility from daily move — rough proxy only
@@ -34,7 +34,7 @@ function Range52({ low, high, current }: { low: number; high: number; current: n
 }
 
 interface PositionCardProps {
-  p: Position;
+  p: PortfolioAggregatedPosition;
   dayChange?: number;
   dayChangePct?: number;
   bid?: number;
@@ -87,7 +87,7 @@ function PositionCard({
 
       {/* Sub-row: company + quantity */}
       <div className="today-card__sub text-3">
-        {p.quantity} 股 · 均价 {fmt.price(p.avg_cost)}
+        {p.quantity} 股 · 均价 {fmt.price(p.average_cost)}
       </div>
 
       {/* Metrics grid */}
@@ -136,7 +136,7 @@ function PositionCard({
 export default function TodayPage() {
   const { data: positions = [], isLoading: posLoading } = useQuery({
     queryKey: ["positions"],
-    queryFn: api.positions,
+    queryFn: api.portfolio.positions,
     refetchInterval: 15_000,
   });
 
@@ -236,7 +236,7 @@ export default function TodayPage() {
 
           return (
             <PositionCard
-              key={`${p.symbol}-${p.account}`}
+              key={p.position_id}
               p={p}
               dayChange={q?.change}
               dayChangePct={q?.change_pct}

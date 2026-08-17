@@ -8,7 +8,9 @@ export interface PositionPerformance {
 }
 
 export interface AggregatedPosition {
-  symbol: string;
+	id?: string;
+	instrumentId?: number;
+	symbol: string;
   name: string | null;
   brokers: BrokerId[];
   quantity: number;
@@ -17,7 +19,8 @@ export interface AggregatedPosition {
   marketValue: number;
   performance: PositionPerformance;
   portfolioWeight: number;
-  currency: string;
+	currency: string;
+	account?: string | null;
 }
 
 export interface BrokerAllocation {
@@ -44,6 +47,19 @@ export interface PortfolioSnapshot {
   summary: PortfolioSummary;
   allocations: BrokerAllocation[];
   positions: AggregatedPosition[];
+	cashBalances?: PortfolioCashBalance[];
+	warnings?: string[];
+}
+
+export interface PortfolioCashBalance {
+	broker: BrokerId;
+	account: string;
+	currency: string;
+	total: number;
+	settled: number;
+	exchangeRate: number | null;
+	isBaseCurrency: boolean;
+	syncedAt: string;
 }
 
 export interface CashBalance {
@@ -65,6 +81,7 @@ export interface CashSnapshot {
   balances: CashBalance[];
   updatedAt: string | null;
   baseCurrency: string;
+	warnings?: string[];
 }
 
 export type BrokerConnectionState = "connected" | "attention" | "disconnected";

@@ -8,6 +8,7 @@ const OverviewPage = lazy(() => import("./pages/OverviewPage"));
 const HoldingsPage = lazy(() => import("./pages/HoldingsPage"));
 const CashPage = lazy(() => import("./pages/CashPage"));
 const BrokerPage = lazy(() => import("./pages/BrokerPage"));
+const GatewayPage = lazy(() => import("./pages/GatewayPage"));
 const TransactionsPage = lazy(() => import("./pages/TransactionsPage"));
 const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 
@@ -34,6 +35,8 @@ export default function App() {
               <Route path="holdings" element={<HoldingsPage />} />
               <Route path="cash" element={<CashPage />} />
               <Route path="brokers" element={<BrokerPage />} />
+              <Route path="settings/gateways" element={<GatewayPage />} />
+              <Route path="brokers/gateways" element={<Navigate to="/settings/gateways" replace />} />
               <Route path="broker" element={<Navigate to="/brokers" replace />} />
               <Route path="transactions" element={<TransactionsPage />} />
               <Route path="settings" element={<SettingsPage />} />

@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useLiveQuotes } from "../hooks/useLiveQuotes";
 import { init, dispose, type Chart } from "klinecharts";
 import { ArrowLeft, RefreshCw, BarChart2, TrendingUp } from "lucide-react";
-import { api, type Candle, type Position } from "../api/client";
+import { api, type Candle, type PortfolioAggregatedPosition } from "../api/client";
 import { demoHistory, demoQuote } from "../data/fixtures";
 import { isDemoMode } from "../platform";
 import { fmt } from "../utils/fmt";
@@ -40,7 +40,7 @@ function cssVar(name: string): string {
 
 interface ChartPaneProps {
   candles: Candle[];
-  position?: Position | null;
+  position?: PortfolioAggregatedPosition | null;
 }
 
 function ChartPane({ candles, position }: ChartPaneProps) {
@@ -176,11 +176,11 @@ function ChartPane({ candles, position }: ChartPaneProps) {
   // Position avg-cost horizontal line
   useEffect(() => {
     const chart = chartRef.current;
-    if (!chart || !position || position.avg_cost <= 0 || position.quantity === 0) return;
+    if (!chart || !position || position.average_cost <= 0 || position.quantity === 0) return;
 
     const accent = cssVar("--accent") || "#6C5DD3";
     const qty    = position.quantity;
-    const label  = `持仓均价 ×${qty > 0 ? "+" : ""}${qty}  ${fmt.price(position.avg_cost)}`;
+    const label  = `持仓均价 ×${qty > 0 ? "+" : ""}${qty}  ${fmt.price(position.average_cost)}`;
 
     chart.createOverlay({
       name:   "horizontalRayLine",
@@ -189,7 +189,7 @@ function ChartPane({ candles, position }: ChartPaneProps) {
       lock:   true,
       styles: { line: { color: accent, style: "dashed", dashedValue: [6, 3], size: 1 } },
       extendData: label,
-      points: [{ value: position.avg_cost }],
+      points: [{ value: position.average_cost }],
     });
   }, [position, candles]);
 
@@ -274,7 +274,7 @@ export default function ChartPage() {
 
   const { data: positions = [] } = useQuery({
     queryKey: ["positions"],
-    queryFn: () => isDemoMode ? Promise.resolve([]) : api.positions(),
+    queryFn: () => isDemoMode ? Promise.resolve([]) : api.portfolio.positions(),
     refetchInterval: isDemoMode ? false : 30_000,
   });
 

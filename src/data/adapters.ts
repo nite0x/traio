@@ -1,5 +1,5 @@
-import type { AlpacaStatus, BrokerSyncStatus, EquityResponse, IBKRStatus, Position, SchwabStatus } from "../api/client";
-import type { AggregatedPosition, BrokerAccount, BrokerAllocation, BrokerId, CashSnapshot, PortfolioSnapshot } from "../domain/portfolio";
+import type { AlpacaStatus, BrokerSyncStatus, IBKRStatus, PortfolioAggregatedPosition, PortfolioCashResponse, PortfolioOverviewResponse, SchwabStatus } from "../api/client";
+import type { AggregatedPosition, BrokerAccount, BrokerAllocation, BrokerId, CashSnapshot, PortfolioCashBalance, PortfolioSnapshot } from "../domain/portfolio";
 
 const brokerMeta: Record<BrokerId, { label: string; account: string }> = {
   ibkr: { label: "Interactive Brokers", account: "IBKR Pro" },
@@ -19,96 +19,122 @@ export function brokerFrom(value?: string): BrokerId {
 const addMoney = (values: Array<number | null | undefined>) =>
   values.reduce<number>((sum, value) => sum + Math.round((value ?? 0) * 100), 0) / 100;
 
-const percent = (amount: number, total: number) => total ? amount / total * 100 : 0;
+function adaptAggregatedPositions(positions: PortfolioAggregatedPosition[]): AggregatedPosition[] {
+	return positions.map((position) => ({
+		id: position.position_id,
+		instrumentId: position.instrument_id,
+		symbol: position.symbol,
+		name: position.name ?? null,
+		brokers: position.brokers.map((broker) => brokerFrom(broker)),
+		quantity: position.quantity,
+		averageCost: position.average_cost,
+		currentPrice: position.market_price,
+		marketValue: position.market_value,
+		performance: {
+			unrealizedAmount: position.unrealized_pnl,
+			unrealizedPercent: position.unrealized_pnl_percent ?? null,
+			dayAmount: position.daily_pnl ?? null,
+			dayPercent: position.daily_pnl_percent ?? null,
+		},
+		portfolioWeight: position.portfolio_weight,
+		currency: position.currency,
+		account: position.legs.length === 1 ? position.legs[0].account : null,
+	}));
+}
 
-export function adaptPortfolio(equity: EquityResponse, rawPositions: Position[]): PortfolioSnapshot {
-  const groups = new Map<string, Position[]>();
-  rawPositions.forEach((position) => {
-    const key = position.symbol.trim().toUpperCase();
-    groups.set(key, [...(groups.get(key) ?? []), position]);
-  });
-  const positionsValue = addMoney(rawPositions.map((position) => position.market_value));
-  const holdingsValue = equity.summary.gross_position_value ?? positionsValue;
-  const positions: AggregatedPosition[] = [...groups.entries()].map(([symbol, items]) => {
-    const marketValue = addMoney(items.map((item) => item.market_value));
-    const quantity = items.reduce((sum, item) => sum + item.quantity, 0);
-    const costBasis = items.reduce((sum, item) => sum + item.quantity * item.avg_cost, 0);
-    const unrealized = addMoney(items.map((item) => item.unrealized_pnl));
-    const inferredCost = marketValue - unrealized;
-    return {
-      symbol,
-      name: items.find((item) => item.name)?.name ?? null,
-      brokers: [...new Set(items.map((item) => brokerFrom(item.broker ?? item.account)))],
-      quantity,
-      averageCost: quantity ? costBasis / quantity : null,
-      currentPrice: quantity ? marketValue / quantity : null,
-      marketValue,
-      performance: {
-        unrealizedAmount: unrealized,
-        unrealizedPercent: inferredCost ? unrealized / inferredCost * 100 : null,
-        dayAmount: null,
-        dayPercent: null,
-      },
-      portfolioWeight: percent(marketValue, equity.summary.net_liquidation || holdingsValue),
-      currency: items[0]?.currency ?? "USD",
-    };
-  }).sort((a, b) => b.marketValue - a.marketValue);
-
-  const broker = brokerFrom(equity.summary.broker);
-  const allocations: BrokerAllocation[] = equity.summary.net_liquidation == null ? [] : [{
-    broker,
-    label: brokerMeta[broker].label,
-    amount: equity.summary.net_liquidation,
-    percentage: 100,
-  }];
-  const cost = holdingsValue - equity.summary.unrealized_pnl;
-  return {
-    summary: {
-      netAssetValue: equity.summary.net_liquidation,
-      availableCash: equity.summary.total_cash_value,
-      holdingsValue,
-      unrealizedPnl: equity.summary.unrealized_pnl,
-      unrealizedPnlPercent: cost ? equity.summary.unrealized_pnl / cost * 100 : null,
-      dayPnl: null,
-      dayPnlPercent: null,
-      baseCurrency: "USD",
-      updatedAt: new Date().toISOString(),
-      syncedAccounts: null,
-    },
-    allocations,
-    positions,
-  };
+export function adaptPortfolio(
+	overview: PortfolioOverviewResponse,
+	positions: PortfolioAggregatedPosition[],
+	cash: PortfolioCashResponse,
+): PortfolioSnapshot {
+	const summary = overview.summary;
+	const allocations: BrokerAllocation[] = overview.allocations.map((allocation) => {
+		const broker = brokerFrom(allocation.broker);
+		return { broker, label: brokerMeta[broker].label, amount: allocation.amount, percentage: allocation.percentage };
+	});
+	const cashBalances: PortfolioCashBalance[] = cash.cash_balances.map((balance) => ({
+		broker: brokerFrom(balance.broker),
+		account: balance.account,
+		currency: balance.currency.toUpperCase(),
+		total: balance.total,
+		settled: balance.settled,
+		exchangeRate: balance.exchange_rate > 0 ? balance.exchange_rate : null,
+		isBaseCurrency: balance.is_base_currency,
+		syncedAt: balance.synced_at,
+	}));
+	return {
+		summary: {
+			netAssetValue: summary.net_asset_value,
+			availableCash: summary.available_cash,
+			holdingsValue: summary.holdings_value,
+			unrealizedPnl: summary.unrealized_pnl,
+			unrealizedPnlPercent: summary.unrealized_pnl_percent ?? null,
+			dayPnl: summary.daily_pnl,
+			dayPnlPercent: summary.daily_pnl_percent ?? null,
+			baseCurrency: summary.base_currency,
+			updatedAt: summary.updated_at ?? null,
+			syncedAccounts: summary.synced_accounts,
+		},
+		allocations,
+		positions: adaptAggregatedPositions(positions),
+		cashBalances,
+		warnings: [...new Set([...overview.warnings, ...cash.warnings])],
+	};
 }
 
 export function adaptCash(snapshot: PortfolioSnapshot): CashSnapshot {
-  const availableCash = snapshot.summary.availableCash;
-  const broker = snapshot.allocations[0]?.broker ?? "unknown";
-  const allocations = availableCash == null ? [] : [{
-    broker,
-    label: brokerMeta[broker].label,
-    amount: availableCash,
-    percentage: 100,
-  }];
-  return {
-    availableCash,
-    baseCurrencyCash: availableCash,
-    foreignCurrencyUsd: null,
-    cashToNetAssetPercent: availableCash != null && snapshot.summary.netAssetValue
-      ? availableCash / snapshot.summary.netAssetValue * 100
-      : null,
-    allocations,
-    balances: availableCash == null ? [] : [{
-      currency: snapshot.summary.baseCurrency,
-      currencyName: "基准币种",
-      originalTotal: availableCash,
-      convertedUsd: availableCash,
-      exchangeRate: 1,
-      balances: { [broker]: availableCash },
-      percentage: 100,
-    }],
-    updatedAt: snapshot.summary.updatedAt,
-    baseCurrency: snapshot.summary.baseCurrency,
-  };
+	const availableCash = snapshot.summary.availableCash;
+	const baseCurrency = snapshot.summary.baseCurrency;
+	const raw = snapshot.cashBalances ?? [];
+	const converted = (balance: PortfolioCashBalance) => {
+		if (balance.isBaseCurrency || balance.currency === baseCurrency) return balance.total;
+		return balance.exchangeRate ? balance.total / balance.exchangeRate : null;
+	};
+	const brokerTotals = new Map<BrokerId, number>();
+	raw.forEach((balance) => {
+		const value = converted(balance);
+		if (value != null) brokerTotals.set(balance.broker, (brokerTotals.get(balance.broker) ?? 0) + value);
+	});
+	const allocations = [...brokerTotals.entries()].map(([broker, amount]) => ({
+		broker,
+		label: brokerMeta[broker].label,
+		amount,
+		percentage: availableCash ? amount / availableCash * 100 : 0,
+	})).sort((a, b) => b.amount - a.amount);
+	const byCurrency = new Map<string, PortfolioCashBalance[]>();
+	raw.forEach((balance) => byCurrency.set(balance.currency, [...(byCurrency.get(balance.currency) ?? []), balance]));
+	const currencyNames: Record<string, string> = { USD: "美元", HKD: "港币", EUR: "欧元", GBP: "英镑", JPY: "日元", CAD: "加元", AUD: "澳元" };
+	const balances = [...byCurrency.entries()].map(([currency, items]) => {
+		const originalTotal = addMoney(items.map((item) => item.total));
+		const convertedValues = items.map(converted).filter((value): value is number => value != null);
+		const convertedBase = addMoney(convertedValues);
+		const byBroker: Partial<Record<BrokerId, number>> = {};
+		items.forEach((item) => { byBroker[item.broker] = addMoney([byBroker[item.broker], item.total]); });
+		return {
+			currency,
+			currencyName: currencyNames[currency] ?? currency,
+			originalTotal,
+			convertedUsd: convertedBase,
+			exchangeRate: items.find((item) => item.exchangeRate != null)?.exchangeRate ?? null,
+			balances: byBroker,
+			percentage: availableCash ? convertedBase / availableCash * 100 : 0,
+		};
+	}).sort((a, b) => b.convertedUsd - a.convertedUsd);
+	const baseCurrencyCash = addMoney(raw.filter((item) => item.isBaseCurrency || item.currency === baseCurrency).map((item) => item.total));
+	const foreignCurrencyUsd = addMoney(raw.filter((item) => !item.isBaseCurrency && item.currency !== baseCurrency).map((item) => converted(item)));
+	return {
+		availableCash,
+		baseCurrencyCash,
+		foreignCurrencyUsd,
+		cashToNetAssetPercent: availableCash != null && snapshot.summary.netAssetValue
+			? availableCash / snapshot.summary.netAssetValue * 100
+			: null,
+		allocations,
+		balances,
+		updatedAt: snapshot.summary.updatedAt,
+		baseCurrency,
+		warnings: snapshot.warnings,
+	};
 }
 
 interface BrokerInputs {

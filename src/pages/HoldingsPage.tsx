@@ -5,7 +5,7 @@ import { usePortfolioSnapshot } from "../data/queries";
 import type { BrokerId } from "../domain/portfolio";
 import { fmt } from "../utils/fmt";
 import {
-  BrokerBadge, DataTable, EmptyState, ErrorState, FieldControl, LoadingState, MetricItem,
+  BrokerBadge, DataTable, DataWarnings, EmptyState, ErrorState, FieldControl, LoadingState, MetricItem,
   Money, PageHeader, Percentage, PerformanceCell, SectionHeading, SummaryStrip,
 } from "../components/design-system";
 import "./v2-pages.css";
@@ -22,11 +22,10 @@ export default function HoldingsPage() {
   const [broker, setBroker] = useState<"all" | BrokerId>("all");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortKey>("market");
-  const [merge, setMerge] = useState(true);
 
   const positions = useMemo(() => {
     const normalized = query.trim().toLowerCase();
-    const filtered = (portfolio.data?.positions ?? []).filter((position) =>
+	const filtered = (portfolio.data?.positions ?? []).filter((position) =>
       (broker === "all" || position.brokers.includes(broker)) &&
       (!normalized || position.symbol.toLowerCase().includes(normalized) || position.name?.toLowerCase().includes(normalized))
     );
@@ -34,7 +33,7 @@ export default function HoldingsPage() {
       : sort === "pnl" ? (b.performance.unrealizedAmount ?? -Infinity) - (a.performance.unrealizedAmount ?? -Infinity)
       : sort === "weight" ? b.portfolioWeight - a.portfolioWeight
       : b.marketValue - a.marketValue);
-  }, [broker, portfolio.data?.positions, query, sort]);
+	}, [broker, portfolio.data?.positions, query, sort]);
 
   if (portfolio.isLoading) return <LoadingState label="正在同步持仓…" />;
   if (portfolio.isError) return <ErrorState error={portfolio.error} onRetry={() => void portfolio.refetch()} />;
@@ -44,6 +43,7 @@ export default function HoldingsPage() {
   return (
     <div className="page v2-page">
       <PageHeader title="全部持仓" updatedAt={summary.updatedAt} syncedAccounts={summary.syncedAccounts} />
+	  <DataWarnings warnings={portfolio.data.warnings} />
       <SummaryStrip>
         <MetricItem label="持仓市值" value={<Money value={summary.holdingsValue} />} hint={`${portfolio.data.positions.length} 只标的`} />
         <MetricItem label="未实现盈亏" value={<Money value={summary.unrealizedPnl} signed />} hint={<Percentage value={summary.unrealizedPnlPercent} signed />} tone={(summary.unrealizedPnl ?? 0) >= 0 ? "positive" : "negative"} />
@@ -55,7 +55,6 @@ export default function HoldingsPage() {
         <div className="holdings-toolbar">
           <SectionHeading title="持仓明细" meta={`${positions.length} / ${portfolio.data.positions.length} 只`} />
           <div className="toolbar-controls">
-            <label className="merge-toggle"><span>合并同标的</span><button type="button" role="switch" aria-checked={merge} className={merge ? "is-on" : ""} onClick={() => setMerge((value) => !value)}><i /></button></label>
             <div className="filter-tabs" role="group" aria-label="券商筛选">{FILTERS.map((item) => <button key={item.id} className={broker === item.id ? "is-active" : ""} onClick={() => setBroker(item.id)}>{item.label}</button>)}</div>
             <FieldControl className="search-control"><Search size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索代码或公司" /></FieldControl>
             <FieldControl><select value={sort} onChange={(event) => setSort(event.target.value as SortKey)}><option value="market">市值排序</option><option value="pnl">盈亏排序</option><option value="weight">占比排序</option><option value="symbol">代码排序</option></select></FieldControl>
@@ -66,7 +65,7 @@ export default function HoldingsPage() {
             <colgroup><col style={{ width: "16%" }} /><col style={{ width: "13%" }} /><col style={{ width: "9%" }} /><col style={{ width: "15%" }} /><col style={{ width: "14%" }} /><col style={{ width: "21%" }} /><col style={{ width: "12%" }} /></colgroup>
             <thead><tr><th>标的</th><th>券商</th><th className="align-right">数量</th><th className="align-right">成本 / 现价</th><th className="align-right">持仓市值</th><th>收益表现</th><th className="align-right">组合占比</th></tr></thead>
             <tbody>{positions.map((position) => (
-              <tr key={position.symbol} data-clickable="true" onClick={() => navigate(`/chart/${position.symbol}`)}>
+			  <tr key={position.id ?? position.symbol} data-clickable="true" onClick={() => navigate(`/chart/${position.symbol}`)}>
                 <td><div className="symbol-cell"><b>{position.symbol}</b><span>{position.name ?? "名称待数据源补充"}</span></div></td>
                 <td><div className="broker-stack">{position.brokers.map((item) => <BrokerBadge broker={item} key={item} />)}</div></td>
                 <td className="align-right tabular">{fmt.number(position.quantity, 4)}</td>
