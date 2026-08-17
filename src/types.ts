@@ -13,6 +13,8 @@ export interface HoldingLeg {
 }
 
 export interface Holding {
+	id?: string;
+	instrumentId?: number;
   ticker: string;
   name: string;
   value: string;
@@ -25,6 +27,27 @@ export interface Holding {
   pnlPct: string;
   brokers: BrokerKey[];
   legs: HoldingLeg[];
+}
+
+export interface PortfolioAllocationView {
+  broker: BrokerKey;
+  amount: string;
+  percentage: number;
+}
+
+export interface PortfolioView {
+  currency: string;
+  netAssetValue: string;
+  dailyPnL: string;
+  dailyPnLPercent: string;
+  availableCash: string;
+  unrealizedPnL: string;
+  unrealizedPnLPercent: string;
+  updatedAt?: string;
+  allocations: PortfolioAllocationView[];
+  cashByCurrency: Array<{ currency: string; total: string }>;
+  cashByBroker: Array<{ broker: BrokerKey; total: string }>;
+  holdings: Holding[];
 }
 
 export interface Transaction {

@@ -5,6 +5,8 @@ import { Platform, Text, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TabBar } from './src/components/TabBar';
+import { usePortfolioAPI } from './src/data/api';
+import { holdings as demoHoldings } from './src/data/portfolio';
 import { CashScreen } from './src/screens/CashScreen';
 import { HoldingsScreen } from './src/screens/HoldingsScreen';
 import { OverviewScreen } from './src/screens/OverviewScreen';
@@ -23,7 +25,9 @@ function AppContent() {
   const [activeTab, setActiveTab] = useState<Tab>('overview');
   const [masked, setMasked] = useState(false);
   const [selectedTicker, setSelectedTicker] = useState('NVDA');
-  const [toast, setToast] = useState('');
+	const [toast, setToast] = useState('');
+	const portfolio = usePortfolioAPI();
+	const visibleHoldings = portfolio.data?.holdings.length ? portfolio.data.holdings : demoHoldings;
   const topInset = Platform.OS === 'web' ? 54 : insets.top;
   const bottomInset = Platform.OS === 'web' ? 10 : insets.bottom;
 
@@ -46,12 +50,17 @@ function AppContent() {
             masked={masked}
             onMaskedChange={setMasked}
             onCash={() => setRoute('cash')}
-            onHoldings={() => selectTab('holdings')}
+			  onHoldings={() => selectTab('holdings')}
+			  portfolio={portfolio.data}
+			  holdings={visibleHoldings}
+			  refreshing={portfolio.refreshing}
+			  onRefresh={portfolio.enabled ? portfolio.refresh : undefined}
           />
         )}
         {route === 'holdings' && (
           <HoldingsScreen
-            masked={masked}
+			masked={masked}
+			items={visibleHoldings}
             onDetail={(ticker) => {
               setSelectedTicker(ticker);
               setRoute('position');
@@ -59,9 +68,9 @@ function AppContent() {
           />
         )}
         {route === 'position' && (
-          <PositionDetailScreen ticker={selectedTicker} masked={masked} onBack={() => setRoute('holdings')} />
+		  <PositionDetailScreen ticker={selectedTicker} masked={masked} items={visibleHoldings} onBack={() => setRoute('holdings')} />
         )}
-        {route === 'cash' && <CashScreen masked={masked} onBack={() => setRoute('overview')} />}
+		{route === 'cash' && <CashScreen masked={masked} portfolio={portfolio.data} onBack={() => setRoute('overview')} />}
         {route === 'transactions' && <TransactionsScreen masked={masked} />}
         {route === 'settings' && <SettingsScreen showToast={notify} />}
       </View>

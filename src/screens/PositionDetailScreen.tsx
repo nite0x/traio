@@ -4,9 +4,10 @@ import { Card, Delta, Divider, InfoRow, Money, Swatch } from '../components/ui';
 import { holdings } from '../data/portfolio';
 import { styles } from '../styles';
 import { brokerColor, colors } from '../theme';
+import type { Holding } from '../types';
 
-export function PositionDetailScreen({ ticker, masked, onBack }: { ticker: string; masked: boolean; onBack: () => void }) {
-  const item = holdings.find((holding) => holding.ticker === ticker) ?? holdings[0];
+export function PositionDetailScreen({ ticker, masked, onBack, items = holdings }: { ticker: string; masked: boolean; onBack: () => void; items?: Holding[] }) {
+	const item = items.find((holding) => holding.ticker === ticker) ?? items[0] ?? holdings[0];
   const cost = ticker === 'NVDA' ? '$114,096.00' : item.avg;
 
   return (

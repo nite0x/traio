@@ -27,4 +27,19 @@ npm run check
 npx expo export --platform web
 ```
 
-当前使用本地 mock 数据，不包含真实券商授权、后端同步或持久化。
+未配置服务端地址时使用本地 mock 数据。连接 Traio Core 时设置：
+
+```bash
+EXPO_PUBLIC_TRAIO_API_BASE=http://127.0.0.1:38181 \
+EXPO_PUBLIC_TRAIO_API_TOKEN=your-local-token \
+npm run ios
+```
+
+真机调试需要将 `127.0.0.1` 替换为运行 Core 的局域网地址。App 会并行读取
+`/api/v1/portfolio/overview`、`/api/v1/portfolio/positions` 和
+`/api/v1/portfolio/cash`；下拉刷新时调用 `/api/v1/portfolio/sync`。持仓接口只返回
+服务端按 `instrument_id` 聚合后的统一持仓，不再消费券商原始持仓或旧 snapshot 响应。
+
+## 文档与设计资产
+
+设计参考和视觉 QA 截图统一保存在 [`traio-doc`](https://github.com/nite0x/traio-doc) 的 `design/traio-app/` 与 `artifacts/traio-app/` 目录。本仓库的 `assets/` 仅保留应用运行和打包所需资源。

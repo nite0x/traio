@@ -6,16 +6,16 @@ import { Delta, EmptyState, FilterChips, Metric, Money } from '../components/ui'
 import { holdings } from '../data/portfolio';
 import { styles } from '../styles';
 import { colors } from '../theme';
-import type { BrokerKey } from '../types';
+import type { BrokerKey, Holding } from '../types';
 
 const filters: ('全部' | BrokerKey)[] = ['全部', 'Interactive Brokers', 'Charles Schwab', 'Alpaca'];
 
-export function HoldingsScreen({ masked, onDetail }: { masked: boolean; onDetail: (ticker: string) => void }) {
+export function HoldingsScreen({ masked, onDetail, items = holdings }: { masked: boolean; onDetail: (ticker: string) => void; items?: Holding[] }) {
   const [filter, setFilter] = useState<'全部' | BrokerKey>('全部');
   const [expanded, setExpanded] = useState<string | null>('NVDA');
   const filtered = useMemo(
-    () => filter === '全部' ? holdings : holdings.filter((holding) => holding.brokers.includes(filter)),
-    [filter],
+    () => filter === '全部' ? items : items.filter((holding) => holding.brokers.includes(filter)),
+    [filter, items],
   );
 
   const changeFilter = (nextFilter: '全部' | BrokerKey) => {
