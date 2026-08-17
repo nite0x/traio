@@ -2,9 +2,10 @@ use std::net::{SocketAddr, TcpStream};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use tauri::async_runtime::Receiver;
 use tauri::AppHandle;
 use tauri::Manager;
-use tauri_plugin_shell::process::CommandChild;
+use tauri_plugin_shell::process::{CommandChild, CommandEvent, TerminatedPayload};
 use tauri_plugin_shell::ShellExt;
 
 const PROD_SERVER_PORT: u16 = 38180;
@@ -12,6 +13,7 @@ const DEV_SERVER_PORT: u16 = 38181;
 const PROD_GATEWAY_PORT: u16 = 5780;
 const DEV_GATEWAY_PORT: u16 = 5680;
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
+const STARTUP_OUTPUT_LIMIT: usize = 16 * 1024;
 
 pub struct BackendChild(pub Mutex<Option<CommandChild>>);
 pub struct BackendOwned(pub Mutex<bool>);
@@ -35,15 +37,13 @@ pub fn ensure_started(app: &AppHandle) -> Result<String, String> {
         .env("TRAIO_SERVER_PORT", port.to_string())
         .env("TRAIO_IBKR_GATEWAY_PORT", gateway_port.to_string());
 
-    let (_rx, child) = sidecar
+    let (mut rx, child) = sidecar
         .spawn()
         .map_err(|e| format!("spawn traio-server: {e}"))?;
 
-    if !wait_for_healthy(STARTUP_TIMEOUT) {
+    if let Err(err) = wait_for_healthy(&mut rx, STARTUP_TIMEOUT) {
         let _ = child.kill();
-        return Err(format!(
-            "traio-server did not become ready on 127.0.0.1:{port} in time"
-        ));
+        return Err(err);
     }
 
     *app.state::<BackendChild>().0.lock().unwrap() = Some(child);
@@ -127,15 +127,76 @@ fn server_healthy() -> bool {
     TcpStream::connect_timeout(&server_addr(), Duration::from_millis(500)).is_ok()
 }
 
-fn wait_for_healthy(timeout: Duration) -> bool {
+fn wait_for_healthy(events: &mut Receiver<CommandEvent>, timeout: Duration) -> Result<(), String> {
     let deadline = Instant::now() + timeout;
-    while Instant::now() < deadline {
+    let mut stdout = Vec::new();
+    let mut stderr = Vec::new();
+
+    loop {
+        while let Ok(event) = events.try_recv() {
+            match event {
+                CommandEvent::Stdout(bytes) => append_output(&mut stdout, &bytes),
+                CommandEvent::Stderr(bytes) => append_output(&mut stderr, &bytes),
+                CommandEvent::Error(err) => {
+                    return Err(startup_error(
+                        format!("failed to monitor traio-server: {err}"),
+                        &stderr,
+                        &stdout,
+                    ));
+                }
+                CommandEvent::Terminated(payload) => {
+                    return Err(startup_error(terminated_message(payload), &stderr, &stdout));
+                }
+                _ => {}
+            }
+        }
+
         if server_healthy() {
-            return true;
+            return Ok(());
+        }
+        if Instant::now() >= deadline {
+            return Err(startup_error(
+                format!(
+                    "traio-server did not become ready on {} in time",
+                    server_addr()
+                ),
+                &stderr,
+                &stdout,
+            ));
         }
         std::thread::sleep(Duration::from_millis(200));
     }
-    false
+}
+
+fn append_output(output: &mut Vec<u8>, bytes: &[u8]) {
+    output.extend_from_slice(bytes);
+    output.push(b'\n');
+    if output.len() > STARTUP_OUTPUT_LIMIT {
+        output.drain(..output.len() - STARTUP_OUTPUT_LIMIT);
+    }
+}
+
+fn terminated_message(payload: TerminatedPayload) -> String {
+    match (payload.code, payload.signal) {
+        (Some(code), _) => {
+            format!("traio-server exited before becoming ready (exit code {code})")
+        }
+        (None, Some(signal)) => {
+            format!("traio-server exited before becoming ready (signal {signal})")
+        }
+        (None, None) => "traio-server exited before becoming ready".to_string(),
+    }
+}
+
+fn startup_error(message: String, stderr: &[u8], stdout: &[u8]) -> String {
+    let output = if stderr.is_empty() { stdout } else { stderr };
+    let detail = String::from_utf8_lossy(output);
+    let detail = detail.trim();
+    if detail.is_empty() {
+        message
+    } else {
+        format!("{message}: {detail}")
+    }
 }
 
 fn runtime_dir() -> String {
@@ -184,5 +245,34 @@ fn project_runtime_dir() -> Option<String> {
         if !dir.pop() {
             return None;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn startup_error_prefers_stderr() {
+        let error = startup_error(
+            "backend failed".to_string(),
+            b"specific stderr\n",
+            b"generic stdout\n",
+        );
+        assert_eq!(error, "backend failed: specific stderr");
+    }
+
+    #[test]
+    fn startup_error_falls_back_to_stdout() {
+        let error = startup_error("backend failed".to_string(), b"", b"startup output\n");
+        assert_eq!(error, "backend failed: startup output");
+    }
+
+    #[test]
+    fn captured_output_keeps_the_most_recent_bytes() {
+        let mut output = vec![b'a'; STARTUP_OUTPUT_LIMIT];
+        append_output(&mut output, b"last message");
+        assert_eq!(output.len(), STARTUP_OUTPUT_LIMIT);
+        assert!(output.ends_with(b"last message\n"));
     }
 }

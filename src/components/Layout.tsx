@@ -53,7 +53,7 @@ export default function Layout() {
       <nav className="sidebar">
         <div className="sidebar__header">
           <span className="sidebar__logo">
-            <img src="/traio-icon.png" alt="" aria-hidden="true" />
+            <img src="/traio-icon-ui.png" alt="" aria-hidden="true" />
           </span>
           <span className="sidebar__identity">
             <strong>Traio</strong>
