@@ -11,6 +11,10 @@ export function getApiToken() {
   return platform.getApiToken();
 }
 
+export function getApiBase() {
+  return platform.getApiBase();
+}
+
 export function startWindowDrag() {
   return platform.startWindowDrag();
 }

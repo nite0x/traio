@@ -8,7 +8,6 @@ use tauri::Manager;
 use tauri_plugin_shell::process::{CommandChild, CommandEvent, TerminatedPayload};
 use tauri_plugin_shell::ShellExt;
 
-const PROD_SERVER_PORT: u16 = 38180;
 const DEV_SERVER_PORT: u16 = 38181;
 const PROD_GATEWAY_PORT: u16 = 5780;
 const DEV_GATEWAY_PORT: u16 = 5680;
@@ -18,37 +17,79 @@ const STARTUP_OUTPUT_LIMIT: usize = 16 * 1024;
 pub struct BackendChild(pub Mutex<Option<CommandChild>>);
 pub struct BackendOwned(pub Mutex<bool>);
 pub struct BackendApiToken(pub Mutex<String>);
+pub struct BackendApiBase(pub Mutex<String>);
 
-pub fn ensure_started(app: &AppHandle) -> Result<String, String> {
+pub struct BackendConnection {
+    pub api_base: String,
+    pub api_token: String,
+}
+
+pub fn ensure_started(app: &AppHandle) -> Result<BackendConnection, String> {
     let runtime_dir = runtime_dir();
-    if server_healthy() {
-        return read_api_token(&runtime_dir);
+    if let Ok(api_base) = read_api_base(&runtime_dir) {
+        if server_healthy(&api_base) {
+            return Ok(BackendConnection {
+                api_base,
+                api_token: read_api_token(&runtime_dir)?,
+            });
+        }
     }
 
     std::fs::create_dir_all(&runtime_dir).map_err(|e| e.to_string())?;
-    let port = server_port();
     let gateway_port = gateway_port();
 
-    let sidecar = app
+    let mut sidecar = app
         .shell()
         .sidecar("traio-server")
         .map_err(|e| format!("resolve traio-server sidecar: {e}"))?
         .env("TRAIO_RUNTIME_DIR", &runtime_dir)
-        .env("TRAIO_SERVER_PORT", port.to_string())
         .env("TRAIO_IBKR_GATEWAY_PORT", gateway_port.to_string());
+    if let Some(port) = configured_server_port() {
+        sidecar = sidecar.env("TRAIO_SERVER_PORT", port.to_string());
+    }
 
     let (mut rx, child) = sidecar
         .spawn()
         .map_err(|e| format!("spawn traio-server: {e}"))?;
 
-    if let Err(err) = wait_for_healthy(&mut rx, STARTUP_TIMEOUT) {
-        let _ = child.kill();
-        return Err(err);
-    }
+    let api_base = match wait_for_healthy(&mut rx, &runtime_dir, STARTUP_TIMEOUT) {
+        Ok(api_base) => api_base,
+        Err(err) => {
+            let _ = child.kill();
+            return Err(err);
+        }
+    };
+
+    // `spawn` pipes the sidecar's stdout and stderr through `rx`.  Keeping the
+    // receiver alive after startup is essential: if it is dropped, the pipe
+    // readers stop and the Go process can terminate when it next writes a log.
+    drain_sidecar_events(rx);
 
     *app.state::<BackendChild>().0.lock().unwrap() = Some(child);
     *app.state::<BackendOwned>().0.lock().unwrap() = true;
-    read_api_token(&runtime_dir)
+    Ok(BackendConnection {
+        api_base,
+        api_token: read_api_token(&runtime_dir)?,
+    })
+}
+
+fn drain_sidecar_events(mut events: Receiver<CommandEvent>) {
+    tauri::async_runtime::spawn(async move {
+        while let Some(event) = events.recv().await {
+            match event {
+                CommandEvent::Stderr(bytes) => {
+                    let output = String::from_utf8_lossy(&bytes);
+                    eprintln!("[traio-server] {}", output.trim_end());
+                }
+                CommandEvent::Error(err) => eprintln!("[traio-server] monitor error: {err}"),
+                CommandEvent::Terminated(payload) => {
+                    eprintln!("[traio-server] {}", terminated_message(payload));
+                    break;
+                }
+                _ => {}
+            }
+        }
+    });
 }
 
 #[tauri::command]
@@ -62,6 +103,19 @@ pub fn api_token(state: tauri::State<'_, BackendApiToken>) -> Result<String, Str
         return Err("backend API token is not available".into());
     }
     Ok(token)
+}
+
+#[tauri::command]
+pub fn api_base(state: tauri::State<'_, BackendApiBase>) -> Result<String, String> {
+    let api_base = state
+        .0
+        .lock()
+        .map_err(|_| "backend API base lock poisoned")?
+        .clone();
+    if api_base.is_empty() {
+        return Err("backend API address is not available".into());
+    }
+    Ok(api_base)
 }
 
 fn read_api_token(runtime_dir: &str) -> Result<String, String> {
@@ -87,25 +141,36 @@ pub fn shutdown_owned(app: &AppHandle) {
     *app.state::<BackendOwned>().0.lock().unwrap() = false;
 }
 
-fn server_port() -> u16 {
+fn configured_server_port() -> Option<u16> {
     if let Ok(value) = std::env::var("TRAIO_SERVER_PORT") {
         if let Ok(port) = value.parse::<u16>() {
             if port > 0 {
-                return port;
+                return Some(port);
             }
         }
     }
     if cfg!(debug_assertions) {
-        DEV_SERVER_PORT
-    } else {
-        PROD_SERVER_PORT
+        return Some(DEV_SERVER_PORT);
     }
+    None
 }
 
-fn server_addr() -> SocketAddr {
-    format!("127.0.0.1:{}", server_port())
+fn read_api_base(runtime_dir: &str) -> Result<String, String> {
+    let path = std::path::Path::new(runtime_dir).join("api-url");
+    let api_base = std::fs::read_to_string(&path)
+        .map_err(|e| format!("read backend API URL {}: {e}", path.display()))?;
+    let api_base = api_base.trim().to_string();
+    server_addr(&api_base)?;
+    Ok(api_base)
+}
+
+fn server_addr(api_base: &str) -> Result<SocketAddr, String> {
+    let address = api_base
+        .strip_prefix("http://")
+        .ok_or_else(|| format!("backend API URL must use http: {api_base}"))?;
+    address
         .parse()
-        .expect("valid server addr")
+        .map_err(|e| format!("invalid backend API URL {api_base}: {e}"))
 }
 
 fn gateway_port() -> u16 {
@@ -123,11 +188,18 @@ fn gateway_port() -> u16 {
     }
 }
 
-fn server_healthy() -> bool {
-    TcpStream::connect_timeout(&server_addr(), Duration::from_millis(500)).is_ok()
+fn server_healthy(api_base: &str) -> bool {
+    match server_addr(api_base) {
+        Ok(addr) => TcpStream::connect_timeout(&addr, Duration::from_millis(500)).is_ok(),
+        Err(_) => false,
+    }
 }
 
-fn wait_for_healthy(events: &mut Receiver<CommandEvent>, timeout: Duration) -> Result<(), String> {
+fn wait_for_healthy(
+    events: &mut Receiver<CommandEvent>,
+    runtime_dir: &str,
+    timeout: Duration,
+) -> Result<String, String> {
     let deadline = Instant::now() + timeout;
     let mut stdout = Vec::new();
     let mut stderr = Vec::new();
@@ -151,14 +223,15 @@ fn wait_for_healthy(events: &mut Receiver<CommandEvent>, timeout: Duration) -> R
             }
         }
 
-        if server_healthy() {
-            return Ok(());
+        if let Ok(api_base) = read_api_base(runtime_dir) {
+            if server_healthy(&api_base) {
+                return Ok(api_base);
+            }
         }
         if Instant::now() >= deadline {
             return Err(startup_error(
                 format!(
-                    "traio-server did not become ready on {} in time",
-                    server_addr()
+                    "traio-server did not publish a healthy local API address in time"
                 ),
                 &stderr,
                 &stdout,

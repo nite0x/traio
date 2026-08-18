@@ -7,18 +7,22 @@ import {
   Landmark,
   ArrowLeftRight,
   Settings,
+  Users,
+  LogOut,
 } from "lucide-react";
 import { useBackendStatus } from "../hooks/useBackend";
 import { isDemoMode, startWindowDrag } from "../platform";
+import { useAuth, type Permission } from "../auth/AuthContext";
 import "./Layout.css";
 
-const NAV = [
+const NAV: Array<{ to: string; icon: typeof Blocks; label: string; permission?: Permission }> = [
   { to: "/", icon: Blocks, label: "资产总览" },
   { to: "/holdings", icon: Briefcase, label: "持仓" },
   { to: "/cash", icon: CircleDollarSign, label: "现金" },
   { to: "/brokers", icon: Landmark, label: "券商" },
   { to: "/transactions", icon: ArrowLeftRight, label: "交易" },
-  { to: "/settings", icon: Settings, label: "设置" },
+  { to: "/settings", icon: Settings, label: "设置", permission: "settings.manage" },
+  { to: "/settings/members", icon: Users, label: "成员", permission: "members.manage" },
 ];
 
 function BackendIndicator() {
@@ -35,6 +39,7 @@ function BackendIndicator() {
 
 export default function Layout() {
   const dragRef = useRef<HTMLDivElement>(null);
+  const auth = useAuth();
 
   useEffect(() => {
     const el = dragRef.current;
@@ -63,7 +68,7 @@ export default function Layout() {
 
         <div className="sidebar__section-label">工作区</div>
         <ul className="sidebar__nav">
-          {NAV.map(({ to, icon: Icon, label }) => (
+          {NAV.filter(({ permission }) => !permission || auth.can(permission)).map(({ to, icon: Icon, label }) => (
             <li key={to}>
               <NavLink
                 to={to}
@@ -78,6 +83,12 @@ export default function Layout() {
         </ul>
 
         <div className="sidebar__bottom">
+          {auth.principal && (auth.principal.source === "oidc" || auth.principal.source === "password") && (
+            <div className="sidebar-user">
+              <span><strong>{auth.principal.name || auth.principal.email || "用户"}</strong><small>{auth.principal.role}</small></span>
+              <button aria-label="退出登录" title="退出登录" onClick={() => void auth.logout()}><LogOut size={15} /></button>
+            </div>
+          )}
           <BackendIndicator />
         </div>
       </nav>

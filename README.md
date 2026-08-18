@@ -41,8 +41,9 @@ npm run dev:web       # 普通浏览器，未配置 API 时进入明确的 Demo 
 npm run dev:desktop   # Tauri，继续启动本地 sidecar
 ```
 
-Web 模式连接真实服务时可设置 `VITE_API_BASE` 与 `VITE_API_TOKEN`，并将
-`VITE_DEMO_MODE=false`。页面不会在浏览器中调用 Tauri API，也不会启动 sidecar。
+Web 模式连接真实服务时设置 `VITE_API_BASE` 和 `VITE_DEMO_MODE=false`，服务端部署通过
+服务端 Web 版本支持内置账号或 OIDC Session 登录。`VITE_API_TOKEN` 仅供可信本地调试使用，不能写入公网构建产物。
+页面不会在浏览器中调用 Tauri API，也不会启动 sidecar。
 
 后端位于其他位置时：
 
@@ -50,7 +51,7 @@ Web 模式连接真实服务时可设置 `VITE_API_BASE` 与 `VITE_API_TOKEN`，
 make dev TRAIO_BACKEND_DIR=/absolute/path/to/traio
 ```
 
-开发模式使用 `127.0.0.1:38181`，生产包使用 `127.0.0.1:38180`。Tauri 会自动启动 sidecar，并通过本地 API token 保护 HTTP 和 WebSocket 接口。
+开发模式使用 `127.0.0.1:38181`；生产包让系统为 sidecar 分配空闲 loopback 端口，并从运行目录发现实际 API 地址。Tauri 会自动启动 sidecar，并通过本地 API token 保护 HTTP 和 WebSocket 接口。桌面包仅包含 `traio-server`，不携带或启动 MCP 服务。
 
 ## 构建与检查
 

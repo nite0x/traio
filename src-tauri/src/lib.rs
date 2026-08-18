@@ -12,10 +12,14 @@ pub fn run() {
         .manage(backend::BackendApiToken(std::sync::Mutex::new(
             String::new(),
         )))
-        .invoke_handler(tauri::generate_handler![backend::api_token])
+        .manage(backend::BackendApiBase(std::sync::Mutex::new(String::new())))
+        .invoke_handler(tauri::generate_handler![backend::api_token, backend::api_base])
         .setup(|app| {
             match backend::ensure_started(app.handle()) {
-                Ok(token) => *app.state::<backend::BackendApiToken>().0.lock().unwrap() = token,
+                Ok(connection) => {
+                    *app.state::<backend::BackendApiToken>().0.lock().unwrap() = connection.api_token;
+                    *app.state::<backend::BackendApiBase>().0.lock().unwrap() = connection.api_base;
+                }
                 Err(err) => eprintln!("[traio] backend: {err}"),
             }
             Ok(())

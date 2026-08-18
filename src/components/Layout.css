@@ -15,6 +15,12 @@
 .nav-item--active { background: #ecebe6; color: var(--text); }
 .nav-item--active::before { content: ""; position: absolute; left: 6px; width: 4px; height: 4px; border-radius: 50%; background: var(--positive); }
 .sidebar__bottom { padding: 12px 17px 20px; }
+.sidebar-user { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 8px 12px; border-bottom: 1px solid var(--border); margin-bottom: 6px; }
+.sidebar-user > span { min-width: 0; display: grid; gap: 2px; }
+.sidebar-user strong { overflow: hidden; color: var(--text); font-size: 11px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar-user small { color: var(--text-3); font-size: 9px; text-transform: uppercase; }
+.sidebar-user button { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border: 0; border-radius: 7px; color: var(--text-2); background: transparent; cursor: pointer; }
+.sidebar-user button:hover { color: var(--negative); background: var(--surface-2); }
 .backend-indicator { min-height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 8px; color: var(--text-2); font-size: 10.5px; white-space: nowrap; }
 .backend-indicator i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .backend-indicator--online, .backend-indicator--demo { color: var(--positive); }
@@ -37,7 +43,8 @@
 @media (max-width: 1040px) {
   :root { --sidebar-w: 76px; }
   .sidebar__header { justify-content: center; padding: 24px 10px 12px; }
-  .sidebar__identity, .sidebar__section-label, .nav-item span, .backend-indicator span { display: none; }
+  .sidebar__identity, .sidebar__section-label, .nav-item span, .backend-indicator span, .sidebar-user > span { display: none; }
+	.sidebar-user { justify-content: center; padding-left: 0; padding-right: 0; }
   .sidebar__nav { padding: 6px 10px; }
   .nav-item { justify-content: center; padding: 0; }
   .nav-item--active::before { left: 5px; }

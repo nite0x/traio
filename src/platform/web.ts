@@ -2,6 +2,9 @@ import type { PlatformAdapter } from "./types";
 
 export const webPlatform: PlatformAdapter = {
   isDesktop: false,
+  async getApiBase() {
+    return import.meta.env.VITE_API_BASE ?? "";
+  },
   async getApiToken() {
     return import.meta.env.VITE_API_TOKEN ?? "";
   },

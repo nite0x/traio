@@ -15,7 +15,9 @@ export const fmt = {
   percentage: (v?: number | null, signed = false) => {
     if (v == null || Number.isNaN(v)) return "—";
     const sign = signed ? (v >= 0 ? "+" : "−") : (v < 0 ? "−" : "");
-    return `${sign}${Math.abs(v).toFixed(2)}%`;
+    const absolute = Math.abs(v);
+    const fractionDigits = absolute > 0 && absolute < 0.01 ? 4 : 2;
+    return `${sign}${absolute.toFixed(fractionDigits)}%`;
   },
 
   number: (v?: number | null, maximumFractionDigits = 2) => {

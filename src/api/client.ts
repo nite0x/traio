@@ -1,13 +1,21 @@
-import { getApiToken, isDesktop } from "../platform";
+import { getApiBase, getApiToken, isDesktop } from "../platform";
 
-const configuredBase = import.meta.env.VITE_API_BASE ??
-  (isDesktop
-    ? (import.meta.env.DEV ? "http://127.0.0.1:38181" : "http://127.0.0.1:38180")
-    : "");
-
-export const BASE = configuredBase.trim().replace(/\/+$/, "");
+// Desktop builds must use the address published by the sidecar. This also
+// handles development sessions that reuse an already-running packaged server
+// on a dynamically assigned port. VITE_API_BASE is only a web-mode override.
+const configuredBase = isDesktop ? "" : (import.meta.env.VITE_API_BASE ?? "");
 
 let tokenPromise: Promise<string> | undefined;
+let basePromise: Promise<string> | undefined;
+
+async function apiBase(): Promise<string> {
+  if (!basePromise) {
+    basePromise = configuredBase.trim()
+      ? Promise.resolve(configuredBase.trim().replace(/\/+$/, ""))
+      : getApiBase().then((base) => base.trim().replace(/\/+$/, ""));
+  }
+  return basePromise;
+}
 
 async function apiToken(): Promise<string> {
   const configured = import.meta.env.VITE_API_TOKEN;
@@ -16,22 +24,55 @@ async function apiToken(): Promise<string> {
   return tokenPromise;
 }
 
+function csrfToken(): string {
+  if (typeof document === "undefined") return "";
+  const entry = document.cookie.split("; ").find((cookie) => cookie.startsWith("traio_csrf="));
+  return entry ? decodeURIComponent(entry.slice("traio_csrf=".length)) : "";
+}
+
+export class APIError extends Error {
+  constructor(public readonly status: number, message: string) {
+    super(message);
+    this.name = "APIError";
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const base = await apiBase();
   const token = path === "/health" ? "" : await apiToken();
-  const res = await fetch(`${BASE}${path}`, {
+  const res = await fetch(`${base}${path}`, {
     ...init,
+    credentials: "include",
     headers: {
       "Content-Type": "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(init?.method && !["GET", "HEAD", "OPTIONS"].includes(init.method.toUpperCase()) && csrfToken()
+        ? { "X-CSRF-Token": csrfToken() }
+        : {}),
       ...init?.headers,
     },
   });
   if (!res.ok) {
     const body = await res.text();
-    throw new Error(`${res.status} ${body}`);
+    if (res.status === 401 && typeof window !== "undefined" && path !== "/auth/me") {
+      window.dispatchEvent(new Event("traio:unauthorized"));
+    }
+    let message = body || `请求失败（${res.status}）`;
+    try {
+      const parsed = JSON.parse(body) as { error?: string };
+      if (parsed.error) message = parsed.error;
+    } catch {
+      // Keep the plain-text response when the server did not return JSON.
+    }
+    throw new APIError(res.status, message);
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
+}
+
+export async function authLoginURL(returnTo = "/"): Promise<string> {
+  const base = await apiBase();
+  return `${base}/auth/login?return_to=${encodeURIComponent(returnTo)}`;
 }
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -39,6 +80,25 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export interface WatchlistGroup {
   id: number;
   name: string;
+}
+
+export type AuthRole = "owner" | "admin" | "member" | "viewer";
+
+export interface AuthPrincipal {
+  user_id: number;
+  workspace_id: number;
+  email?: string;
+  name?: string;
+  role: AuthRole;
+  source: "local" | "oidc" | "password" | "disabled-dev";
+}
+
+export interface WorkspaceMember {
+  user_id: number;
+  workspace_id: number;
+  email: string;
+  name: string;
+  role: AuthRole;
 }
 
 export interface WatchlistItem {
@@ -327,6 +387,30 @@ export interface HistoryResponse {
 export const api = {
   health: () => request<{ status: string }>("/health"),
 
+  auth: {
+    mode: () => request<{ mode: "local" | "oidc" | "password" | "disabled-dev" }>("/auth/mode"),
+    me: () => request<AuthPrincipal>("/auth/me"),
+    passwordLogin: (username: string, password: string, returnTo = "/") =>
+      request<void>("/auth/password/login", {
+        method: "POST",
+        body: JSON.stringify({ username, password, return_to: returnTo }),
+      }),
+    logout: () => request<void>("/auth/logout", { method: "POST" }),
+    members: () => request<WorkspaceMember[]>("/api/v1/workspace/members"),
+    inviteMember: (email: string, role: Exclude<AuthRole, "owner">) =>
+      request<void>("/api/v1/workspace/invites", {
+        method: "POST",
+        body: JSON.stringify({ email, role }),
+      }),
+    updateMemberRole: (userId: number, role: AuthRole) =>
+      request<void>(`/api/v1/workspace/members/${userId}`, {
+        method: "PUT",
+        body: JSON.stringify({ role }),
+      }),
+    removeMember: (userId: number) =>
+      request<void>(`/api/v1/workspace/members/${userId}`, { method: "DELETE" }),
+  },
+
   watchlist: {
     groups: () => request<WatchlistGroup[]>("/api/v1/watchlist/groups"),
     items: (groupId: number) =>
@@ -358,7 +442,7 @@ export const api = {
   },
 
   quoteStream: async (symbols: string[]) => {
-    const base = BASE.replace(/^http/, "ws");
+    const base = (await apiBase()).replace(/^http/, "ws");
     const token = await apiToken();
     return {
       url: `${base}/api/v1/ws?symbols=${encodeURIComponent(symbols.join(","))}`,
@@ -425,7 +509,7 @@ export const api = {
 
   ibkr: {
     status: () => request<IBKRStatus>("/api/v1/ibkr/gateway/status"),
-    loginUrl: () => `${BASE}/api/v1/ibkr/gateway/login`,
+    loginUrl: async () => `${await apiBase()}/api/v1/ibkr/gateway/login`,
     start: () =>
       request<{ status: string }>("/api/v1/ibkr/gateway/start", { method: "POST" }),
     stop: () =>
