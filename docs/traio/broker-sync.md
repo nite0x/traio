@@ -5,7 +5,7 @@
 前端持仓读取与券商 API 解耦：
 
 ```text
-              IBKR broker.Broker
+       IBKR / Schwab / Alpaca broker.Broker
                         |
                         v
               portfolio.SyncService
@@ -15,28 +15,28 @@
         / broker_account_balances / broker_account_performance
             |
             v
- GET /api/v1/positions
+ GET /api/v1/portfolio/positions
 ```
 
-`GET /api/v1/positions` 只读取 SQLite，不调用任何券商接口。券商连接失败时，
+`GET /api/v1/portfolio/positions` 只读取数据库投影，不调用任何券商接口。券商连接失败时，
 继续返回该券商上一次成功同步的持仓。
 
 ## 同步机制
 
 - 服务启动时立即尝试同步。
 - 默认每 30 秒后台同步一次。
-- `POST /api/v1/brokers/sync` 可触发同步。
-- `GET /api/v1/brokers/sync-status` 按券商、账户和数据类型返回最近成功时间、尝试时间、错误与条数。
+- `POST /api/v1/portfolio/sync` 可触发同步。
+- `GET /api/v1/portfolio/sync-status` 按券商、账户和数据类型返回最近成功时间、尝试时间、错误与条数。
 - 每个账户的账户详情、现金、持仓和当日盈亏分别提交事务、分别记录状态。
-- IBKR 使用 `broker.Broker` 完整能力集：先读取账户列表，再为每个账户同步账户详情、多币种现金、完整持仓和当日盈亏。
+- 每个已启用连接使用 `broker.Broker` 完整能力集：先读取账户列表，再为主连接负责的账户同步账户详情、多币种现金、完整持仓和当日盈亏。
 - 单项同步失败只保留该账户该数据类型的上一版数据；同账户及其他账户的其他数据仍可成功更新。
 - 登录不在 30 秒数据循环内执行；Gateway 启动、session tickle 和健康检查由 Gateway 生命周期任务负责。
-- `broker_sync.enabled` 是唯一的同步开关；当前只注册 IBKR。
+- `broker_sync.enabled` 是唯一的同步开关；运行时注册所有已启用的 IBKR、Schwab 和 Alpaca 连接。
 
 ## 手动触发接口
 
 ```http
-POST /api/v1/brokers/sync
+POST /api/v1/portfolio/sync
 ```
 
 除 `/health` 和无副作用的 Gateway 登录跳转外，所有 `/api/v1` 接口都需要
@@ -47,7 +47,7 @@ POST /api/v1/brokers/sync
 TOKEN="$(tr -d '\n' < api-token)"
 curl -sS -i -X POST \
   -H "Authorization: Bearer ${TOKEN}" \
-  http://127.0.0.1:38181/api/v1/brokers/sync
+  http://127.0.0.1:38181/api/v1/portfolio/sync
 ```
 
 该接口复用后台定时任务的 `Sync` 流程，并在同步完成后返回：
@@ -59,7 +59,7 @@ curl -sS -i -X POST \
 同步服务不可用时返回 `503`；任一券商资源同步失败时返回 `502` 和错误信息。
 `broker_sync.enabled` 关闭时不会访问券商，接口仍返回成功。
 
-前端可通过 `api.brokers.sync()` 主动触发，并通过 `api.brokers.status()`
+前端可通过统一 portfolio sync API 主动触发，并通过 portfolio sync-status API
 查询各券商、账户和数据类型最近一次同步状态。
 
 Gateway 的规范操作顺序是：先携带 Token 调用
@@ -118,7 +118,8 @@ Gateway 管理审计写入 `<gateway_dir>.audit.jsonl`，权限为 `0600`。审�
 
 读接口和前端不得直接依赖具体券商客户端。
 
-当前同步任务只注册 IBKR。
+券商、连接、认证、账户和连接级同步接口见
+[券商、连接与账户 API](broker-management-api.md)。
 
 本地数据库与其他设备之间的端到端加密同步方案见
 [e2ee-device-sync.md](e2ee-device-sync.md)。

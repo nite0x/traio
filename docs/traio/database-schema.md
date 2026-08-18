@@ -2,6 +2,12 @@
 
 Traio 使用 **SQLite** 作为本地持久化存储，默认路径为 `{baseDir}/data/traio.db`。
 
+> 券商表已经切换为 provider / connection / canonical account 模型。各 ID 的职责、
+> 当前 ER 图与共享账户规则见[券商账户数据模型](broker-data-model.md)。本文后续的
+> 券商字段清单仍在迁移中；券商表 DDL 以 `internal/store/broker_catalog.go` 为准。
+> 统一资产表、映射算法和直接切换约束见
+> [`instrument-identity.md`](instrument-identity.md)。
+
 - 引擎：`modernc.org/sqlite`（纯 Go 实现）
 - 迁移入口：`internal/store/store.go` → `migrate()`
 - 连接配置：`PRAGMA foreign_keys = ON`、`PRAGMA journal_mode = WAL`
@@ -17,10 +23,15 @@ Traio 使用 **SQLite** 作为本地持久化存储，默认路径为 `{baseDir}
 | `watchlist_items` | 自选股条目 |
 | `oauth_tokens` | OAuth 访问令牌（按 provider 存储） |
 | `app_settings` | 应用配置（单行 JSON） |
-| `broker_accounts` | 券商账户投影 |
+| `broker_providers` | 券商接入定义；`code` 是可读主键 |
+| `instruments` | Traio 统一资产；`id` 即 `instrument_id` |
+| `broker_instruments` | 券商永久资产 ID 到 `instrument_id` 的映射 |
+| `broker_connections` | 一套券商认证与连接配置 |
+| `broker_accounts` | provider 级唯一的标准账户 |
+| `broker_account_connections` | connection 可访问 account 的多对多关系 |
 | `broker_account_balances` | 券商账户当前余额投影（按币种） |
 | `broker_account_performance` | 券商账户当日盈亏投影 |
-| `broker_asset_positions` | 券商资产持仓投影 |
+| `broker_asset_positions` | 带非空 `instrument_id` 的券商账户持仓投影 |
 | `broker_sync_status` | 券商/账户/数据类型维度的最新同步状态 |
 | `candle_cache` | K 线数据缓存 |
 

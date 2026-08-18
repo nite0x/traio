@@ -9,7 +9,12 @@ Client Portal Gateway。内容以仓库当前实现为准，适用于开发环�
 
 ## 1. 管理边界
 
-Traio 负责：
+Traio 把“连接到 Gateway”和“管理本机 Gateway 进程”分成两层。Broker
+connection 只保存 `gateway_url`，可以连接当前服务器、本机其他进程或另一台
+服务器提供的 Gateway；只有显式创建在 `ibkr_gateways` 中的实例才由 Traio
+负责生命周期。
+
+对于独立创建的本机 Gateway，Traio 负责：
 
 - 安装并校验 Gateway 发布包；
 - 生成和维护本地 `conf.yaml`；
@@ -21,10 +26,11 @@ Traio 负责：
 Traio 不负责：
 
 - 接收、保存或代填 IBKR 用户名、密码和 2FA；
-- 代理 IBKR 登录页面；
+- 保存或读取经过可选登录代理的 IBKR 凭据；代理仅转发 loopback Gateway 的登录页面；
 - 绕过 IBKR 的会话、账户或 Client Portal API 权限限制；
 - 根据 `gateway_proxy_host` 切换实盘或模拟盘。账户类型由实际登录的 IBKR
   会话决定，默认远端始终是官方 `https://api.ibkr.com`。
+- 启动、停止或升级 connection 的 `gateway_url` 所指向的远端 Gateway。
 
 登录必须在 Gateway 自己托管的本地页面中手动完成：
 
@@ -37,8 +43,12 @@ https://localhost:5680/sso/Login
 ```mermaid
 flowchart LR
     UI["Traio 桌面端 / curl"] -->|"Bearer Token\n127.0.0.1:38180/38181"| API["traio-server"]
-    API --> GM["GatewayManager"]
+    API --> REG["独立 Gateway Registry"]
+    REG --> GM["GatewayManager 1..N"]
     GM -->|"进程、PID、锁、配置"| GW["IBKR Gateway\nhttps://localhost:5680"]
+    API --> CONN["IBKR Connection\ngateway_url only"]
+    CONN --> GW
+    CONN -.-> REMOTE["远端 Gateway"]
     Browser["本机浏览器"] -->|"用户名、密码、2FA"| GW
     GW -->|"HTTPS"| IBKR["IBKR API"]
     API --> DB["SQLite 持仓快照"]
@@ -49,10 +59,12 @@ Traio API 和 Gateway 是两个不同的服务：
 | 服务 | 开发环境 | 桌面发布版 | 用途 |
 |---|---:|---:|---|
 | Traio API | `127.0.0.1:38181` | `127.0.0.1:38180` | 管理 Gateway、同步账户 |
-| IBKR Gateway | `https://localhost:5680` | 同左 | IBKR 登录与 Client Portal API |
+| IBKR Gateway | 自动分配 `5680–5699` | 自动分配 `5780–5799` | IBKR 登录与 Client Portal API |
 
-`TRAIO_SERVER_PORT` 可以覆盖 Traio API 端口；`ibkr.gateway_port` 可以覆盖
-Gateway 端口。修改 Gateway 端口时，应同时修改 `ibkr.gateway_url`。
+`TRAIO_SERVER_PORT` 可以覆盖 Traio API 端口。每个受管 Gateway 资源有独立的
+`gateway_port` 和 `gateway_url`；两者必须指向同一个实例。创建时会跳过数据库已配置和
+系统正在监听的端口。`TRAIO_IBKR_GATEWAY_PORT` 可覆盖分配范围的起始端口；已保存实例
+不会随环境默认值自动改写。
 
 ## 3. 运行目录与文件
 
@@ -61,20 +73,25 @@ Gateway 端口。修改 Gateway 端口时，应同时修改 `ibkr.gateway_url`�
 | 场景 | 运行目录 |
 |---|---|
 | 仓库开发模式 | 仓库根目录，例如 `/Users/nite/open/traio` |
+| 服务端模式 | `/var/lib/traio` |
 | macOS `.app` | `~/Library/Application Support/Traio` |
 | 自定义 | `TRAIO_RUNTIME_DIR` 指定的绝对目录 |
 
 开发环境默认 Gateway 目录是：
 
 ```text
-/Users/nite/open/traio/ibkr-gateway
+/Users/nite/open/traio/ibkr-gateways/<gateway_key>
 ```
 
 桌面发布版默认 Gateway 目录是：
 
 ```text
-~/Library/Application Support/Traio/ibkr-gateway
+~/Library/Application Support/Traio/ibkr-gateways/<gateway_key>
 ```
+
+服务端模式默认 Gateway 目录是
+`/var/lib/traio/ibkr-gateways/<gateway_key>`。请求中显式传入绝对
+`gateway_dir` 时使用指定目录。
 
 ### 3.2 文件布局
 
@@ -86,19 +103,20 @@ $RUNTIME_DIR/
 ├── traio-server.pid                  # Traio 服务 PID，0600
 ├── traio-server.lock                 # Traio 单实例 OS 锁，0600
 ├── data/traio.db                     # 设置和同步后的账户快照
-├── ibkr-gateway/                     # 当前 Gateway，0700
-│   ├── .traio-install.json           # 安装来源和校验状态，0600
-│   ├── gateway.pid                   # Gateway PID，0600
-│   ├── bin/run.sh
-│   ├── root/run.jar
-│   ├── root/conf.yaml                # Gateway 配置，0600
-│   ├── root/vertx.jks                # 本地 TLS 证书库，0600
-│   ├── .vertx/                       # Gateway 缓存，目录 0700/文件 0600
-│   └── logs/                         # Gateway 日志，目录 0700/文件 0600
-├── ibkr-gateway.rollback/            # 上一版 Gateway
-├── ibkr-gateway.manager.lock         # Gateway 管理器 OS 锁，0600
-├── ibkr-gateway.audit.jsonl          # 管理审计，0600
-└── ibkr-gateway.audit.jsonl.1        # 上一份轮转审计，0600
+└── ibkr-gateways/
+    ├── local/                        # gateway_key=local 当前版本，0700
+    │   ├── .traio-install.json       # 安装来源和校验状态，0600
+    │   ├── gateway.pid               # Gateway PID，0600
+    │   ├── bin/run.sh
+    │   ├── root/run.jar
+    │   ├── root/conf.yaml            # Gateway 配置，0600
+    │   ├── root/vertx.jks            # 本地 TLS 证书库，0600
+    │   ├── .vertx/                   # Gateway 缓存，目录 0700/文件 0600
+    │   └── logs/                     # Gateway 日志，目录 0700/文件 0600
+    ├── local.rollback/               # 上一版 Gateway
+    ├── local.manager.lock            # Gateway 管理器 OS 锁，0600
+    ├── local.audit.jsonl             # 管理审计，0600
+    └── local.audit.jsonl.1           # 上一份轮转审计，0600
 ```
 
 锁文件在解锁后仍然存在是正常现象。真正的互斥状态由操作系统文件锁维护；进程
@@ -112,20 +130,32 @@ chmod 700 "$RUNTIME_DIR"
 
 ## 4. 配置
 
-Gateway 配置保存在 SQLite 的 `app_settings` 中，可通过桌面设置页或
-`GET/PUT /api/v1/settings` 管理。主要字段如下：
+Gateway 实例保存在 SQLite 的 `ibkr_gateways` 表中，通过
+`/api/v1/ibkr/gateways` 管理。与安装来源有关的共享设置仍属于 IBKR provider。
+旧 IBKR connection 中同时存在 `gateway_url`、`gateway_dir` 和 `gateway_port`
+时，服务启动会将该本地实例一次性导入 `ibkr_gateways`，随后从 connection 中移除
+目录和端口字段；connection 继续保留 `gateway_url` 作为访问地址。
+
+受管 Gateway 字段：
 
 | 字段 | 默认值 | 说明 |
 |---|---|---|
-| `ibkr.gateway_dir` | `<runtime>/ibkr-gateway` | Traio 管理的活动目录 |
-| `ibkr.bundled_gateway_dir` | 应用内或 `third_party/clientportal.gw` | 可选离线安装源 |
-| `ibkr.gateway_port` | `5680` | Gateway 本地监听端口 |
-| `ibkr.gateway_url` | `https://localhost:5680` | Traio 访问 Gateway 的地址 |
-| `ibkr.download_proxy` | 空 | 下载代理；空时依次读取 `HTTPS_PROXY`、`HTTP_PROXY` |
-| `ibkr.gateway_proxy_host` | `https://api.ibkr.com` | 写入 `conf.yaml` 的官方远端地址 |
-| `ibkr.gateway_allow_ips` | `["127.0.0.1"]` | 写入 `conf.yaml` 的访问白名单 |
-| `ibkr.sub_account` | 空 | 可选的指定子账户 |
-| `ibkr.flex_token` / `flex_query_id` | 空 | IBKR Flex 配置，与 Gateway 登录分开 |
+| `gateway_key` | 无 | 稳定且唯一的实例标识 |
+| `gateway_dir` | `<runtime>/ibkr-gateways/<gateway_key>` | Traio 管理的活动目录；可指定其他绝对路径，实例之间不可重复 |
+| `gateway_port` | 开发/服务端 `5680–5699`；桌面发布版 `5780–5799` 中自动选择 | 本地监听端口；实例之间不可重复 |
+| `gateway_url` | 按默认端口生成 | 该受管实例的 HTTP(S) origin |
+| `lifecycle` | 服务端 `managed`；桌面端 `persistent` | `managed` 或 `persistent` |
+| `enabled` | `true` | 是否加载到本机 Gateway registry |
+
+IBKR connection 只保留访问与数据同步配置：
+
+| 字段 | 说明 |
+|---|---|
+| `config.gateway_url` | 必填；可访问的本地或远端 Gateway origin |
+| `secrets.flex_token` / `config.flex_query_id` | 可选 IBKR Flex 配置 |
+
+Provider 共享配置包括 `bundled_gateway_dir`、`download_proxy`、
+`gateway_proxy_host` 和 `gateway_allow_ips`。
 
 Traio 只会改写 `conf.yaml` 中的三个受管字段：`listenPort`、
 `proxyRemoteHost` 和 `ips.allow`，其他内容保持不变。
@@ -180,10 +210,20 @@ Token 至少 32 个字符，首次启动时随机生成并以 `0600` 保存。�
 
 ### 5.3 启动 Gateway
 
+首次使用先创建独立 Gateway 资源，并保存返回的 `id`：
+
+```bash
+GATEWAY_ID="$(curl -sS -X POST \
+  -H "Authorization: Bearer ${TOKEN}" \
+  -H 'Content-Type: application/json' \
+  --data '{"gateway_key":"local","name":"Local Gateway","gateway_url":"https://localhost:5680","gateway_dir":"/absolute/path/to/ibkr-gateway","gateway_port":5680,"lifecycle":"managed","enabled":true}' \
+  "$BASE/api/v1/ibkr/gateways" | jq -r .id)"
+```
+
 ```bash
 curl -sS -i -X POST \
   -H "Authorization: Bearer ${TOKEN}" \
-  "$BASE/api/v1/ibkr/gateway/start"
+  "$BASE/api/v1/ibkr/gateways/$GATEWAY_ID/start"
 ```
 
 启动接口会同步等待安装和进程就绪，最长启动等待为 30 秒。Gateway 已在线但
@@ -194,11 +234,11 @@ curl -sS -i -X POST \
 浏览器直接打开：
 
 ```text
-http://127.0.0.1:38181/api/v1/ibkr/gateway/login
+http://127.0.0.1:38181/api/v1/ibkr/gateways/{gateway_id}/login
 ```
 
-该地址返回 `302`，只重定向到 `https://localhost:5680/sso/Login`。登录跳转不要求
-Bearer Token，但仍要求本地 Host；它不会自动启动 Gateway。
+该地址返回 `302`，只重定向到 `https://localhost:5680/sso/Login`。和其他
+`/api/v1` 接口一样需要 Bearer Token；它不会自动启动 Gateway。
 
 也可以直接打开：
 
@@ -216,7 +256,7 @@ open https://localhost:5680/sso/Login
 ```bash
 curl -sS \
   -H "Authorization: Bearer ${TOKEN}" \
-  "$BASE/api/v1/ibkr/gateway/status" | jq
+  "$BASE/api/v1/ibkr/gateways/$GATEWAY_ID/status" | jq
 ```
 
 成功登录的关键字段应为：
@@ -248,7 +288,7 @@ curl -sk -i -X POST \
 ```bash
 curl -sS -i -X POST \
   -H "Authorization: Bearer ${TOKEN}" \
-  "$BASE/api/v1/brokers/sync"
+  "$BASE/api/v1/portfolio/sync"
 ```
 
 预期返回：
@@ -268,35 +308,37 @@ Authorization: Bearer <api-token>
 | 方法与路径 | 成功结果 | 用途 |
 |---|---|---|
 | `GET /health` | `200` | Traio 存活检查，不需要 Token |
-| `GET /api/v1/ibkr/gateway/status` | `200` | 查询进程、认证、版本和生命周期 |
-| `GET /api/v1/ibkr/gateway/login` | `302` | 跳转到本地登录页，不需要 Token |
-| `POST /api/v1/ibkr/gateway/start` | `200 {"status":"started"}` | 安装并启动；不会代替用户登录 |
-| `POST /api/v1/ibkr/gateway/stop` | `200 {"status":"stopped"}` | 停止受 Traio 验证的 Gateway 进程 |
-| `POST /api/v1/ibkr/gateway/stop?keep_session=true` | `200 {"status":"detached"}` | 停止监控但保留 Java 进程和会话 |
-| `POST /api/v1/ibkr/gateway/reconnect` | `200 {"status":"reconnected"}` | 完整重启；未认证时打开登录页 |
-| `POST /api/v1/ibkr/gateway/upgrade` | `200 {"status":"upgraded"}` | 安装内置清单锁定的已校验版本 |
-| `POST /api/v1/ibkr/gateway/rollback` | `200 {"status":"rolled_back"}` | 当前版与保留版交换 |
-| `POST /api/v1/brokers/sync` | `200 {"status":"synced"}` | 立即执行一次账户同步 |
-| `GET /api/v1/brokers/sync-status` | `200` | 查看各账户各资源同步结果 |
+| `GET /api/v1/ibkr/gateways` | `200` | 列出独立受管 Gateway 资源 |
+| `POST /api/v1/ibkr/gateways` | `201` | 创建受管 Gateway；不会创建 broker connection |
+| `GET /api/v1/ibkr/gateways/:id/status` | `200` | 查询指定实例的进程、认证、版本和生命周期 |
+| `GET /api/v1/ibkr/gateways/:id/login` | `302` | 跳转到指定实例登录页 |
+| `POST /api/v1/ibkr/gateways/:id/start` | `200 {"status":"started"}` | 安装并启动；不会代替用户登录 |
+| `POST /api/v1/ibkr/gateways/:id/stop` | `200 {"status":"stopped"}` | 停止指定的受管进程 |
+| `POST /api/v1/ibkr/gateways/:id/stop?keep_session=true` | `200` | 停止监控但保留 Java 进程和会话 |
+| `POST /api/v1/ibkr/gateways/:id/reconnect` | `200 {"status":"reconnected"}` | 完整重启指定实例 |
+| `POST /api/v1/ibkr/gateways/:id/upgrade` | `200 {"status":"upgraded"}` | 升级指定实例 |
+| `POST /api/v1/ibkr/gateways/:id/rollback` | `200 {"status":"rolled_back"}` | 回滚指定实例 |
+| `POST /api/v1/portfolio/sync` | `200 {"status":"synced"}` | 立即执行一次账户同步 |
+| `GET /api/v1/portfolio/sync-status` | `200` | 查看各账户各资源同步结果 |
 
 常用操作：
 
 ```bash
 # 状态
 curl -sS -H "Authorization: Bearer ${TOKEN}" \
-  "$BASE/api/v1/ibkr/gateway/status" | jq
+  "$BASE/api/v1/ibkr/gateways/$GATEWAY_ID/status" | jq
 
 # 重连
 curl -sS -i -X POST -H "Authorization: Bearer ${TOKEN}" \
-  "$BASE/api/v1/ibkr/gateway/reconnect"
+  "$BASE/api/v1/ibkr/gateways/$GATEWAY_ID/reconnect"
 
 # 保留会话并解除 Traio 管理
 curl -sS -i -X POST -H "Authorization: Bearer ${TOKEN}" \
-  "$BASE/api/v1/ibkr/gateway/stop?keep_session=true"
+  "$BASE/api/v1/ibkr/gateways/$GATEWAY_ID/stop?keep_session=true"
 
 # 完全停止
 curl -sS -i -X POST -H "Authorization: Bearer ${TOKEN}" \
-  "$BASE/api/v1/ibkr/gateway/stop"
+  "$BASE/api/v1/ibkr/gateways/$GATEWAY_ID/stop"
 ```
 
 管理操作是同步串行执行的。重复点击或并发调用不会启动多个安装、升级或停止
@@ -318,7 +360,7 @@ curl -sS -i -X POST -H "Authorization: Bearer ${TOKEN}" \
 
 ## 7. 状态字段与状态机
 
-`GET /api/v1/ibkr/gateway/status` 返回：
+`GET /api/v1/ibkr/gateways/:id/status` 返回：
 
 | 字段 | 含义 |
 |---|---|
@@ -412,7 +454,7 @@ sha256:  2f2d380b2f9424520ff5f9c11fe45e82ef39459329ac056258a3274bea6f76f9
 ```bash
 curl -sS -i -X POST \
   -H "Authorization: Bearer ${TOKEN}" \
-  "$BASE/api/v1/ibkr/gateway/upgrade"
+  "$BASE/api/v1/ibkr/gateways/$GATEWAY_ID/upgrade"
 ```
 
 行为保证：
@@ -427,7 +469,7 @@ curl -sS -i -X POST \
 
 ```bash
 curl -sS -H "Authorization: Bearer ${TOKEN}" \
-  "$BASE/api/v1/ibkr/gateway/status" \
+  "$BASE/api/v1/ibkr/gateways/$GATEWAY_ID/status" \
   | jq '{state,running,authenticated,installed_version,pinned_version,install_verified,rollback_available,last_error}'
 ```
 
@@ -436,7 +478,7 @@ curl -sS -H "Authorization: Bearer ${TOKEN}" \
 ```bash
 curl -sS -i -X POST \
   -H "Authorization: Bearer ${TOKEN}" \
-  "$BASE/api/v1/ibkr/gateway/rollback"
+  "$BASE/api/v1/ibkr/gateways/$GATEWAY_ID/rollback"
 ```
 
 回滚使用目录交换：旧活动版成为新的 rollback 候选。因此再次调用 rollback
@@ -602,7 +644,7 @@ TOKEN="$(tr -d '\n' < "$RUNTIME_DIR/api-token")"
 
 ```bash
 curl -sS -H "Authorization: Bearer ${TOKEN}" \
-  "$BASE/api/v1/ibkr/gateway/status" | jq
+  "$BASE/api/v1/ibkr/gateways/$GATEWAY_ID/status" | jq
 open https://localhost:5680/sso/Login
 ```
 

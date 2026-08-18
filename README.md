@@ -7,8 +7,16 @@
 | 来源项目 | 文档 | 设计参考 | QA 与过程产物 |
 |---|---|---|---|
 | `traio` | [`docs/traio/`](docs/traio/) | — | — |
-| `traio-app` | — | [`design/traio-app/reference/`](design/traio-app/reference/) | [`artifacts/traio-app/visual-qa/`](artifacts/traio-app/visual-qa/) |
+| `traio-app` | [`docs/traio-app/server-api-requirements.md`](docs/traio-app/server-api-requirements.md) | [`design/traio-app/reference/`](design/traio-app/reference/) | [`artifacts/traio-app/visual-qa/`](artifacts/traio-app/visual-qa/) |
 | `traio-desktop` | [`docs/traio-desktop/design-qa.md`](docs/traio-desktop/design-qa.md) | [`design/traio-desktop/reference/`](design/traio-desktop/reference/) | [`artifacts/traio-desktop/visual-qa/`](artifacts/traio-desktop/visual-qa/) |
+
+核心架构文档：
+
+- [`instrument_id` 统一资产身份](docs/traio/instrument-identity.md)
+- [券商账户同步](docs/traio/broker-sync.md)
+- [数据库结构](docs/traio/database-schema.md)
+- [Docker 打包与部署](docs/traio/docker-packaging-deployment.md)
+- [2026-08-18 EC2 部署复盘与运维配置](docs/traio/deployment-2026-08-18.md)
 
 ## 目录约定
 
