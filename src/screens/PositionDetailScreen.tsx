@@ -1,25 +1,47 @@
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import { Card, Delta, Divider, InfoRow, Money, Swatch } from '../components/ui';
+import { api, holdingFrom, isAPIEnabled } from '../data/api';
 import { holdings } from '../data/portfolio';
 import { styles } from '../styles';
 import { brokerColor, colors } from '../theme';
 import type { Holding } from '../types';
 
 export function PositionDetailScreen({ ticker, masked, onBack, items = holdings }: { ticker: string; masked: boolean; onBack: () => void; items?: Holding[] }) {
-	const item = items.find((holding) => holding.ticker === ticker) ?? items[0] ?? holdings[0];
-  const cost = ticker === 'NVDA' ? '$114,096.00' : item.avg;
+	const initialItem = items.find((holding) => holding.ticker === ticker) ?? items[0] ?? holdings[0];
+	const [item, setItem] = useState(initialItem);
+	const [error, setError] = useState<string | null>(null);
+
+	useEffect(() => {
+		setItem(initialItem);
+		if (!isAPIEnabled || !initialItem.id) return;
+		let active = true;
+		void api.portfolio.position(initialItem.id).then((position) => {
+			if (active) setItem(holdingFrom(position));
+			if (active) setError(null);
+		}).catch((reason: unknown) => {
+			if (active) setError(reason instanceof Error ? reason.message : String(reason));
+		});
+		return () => { active = false; };
+	}, [initialItem]);
 
   return (
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.detailContent}>
       <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="返回全部持仓" style={styles.detailTitleLine}>
         <Text style={styles.detailTicker}>{item.ticker}</Text>
-        <Text style={styles.detailCompany}>{item.name} · NASDAQ</Text>
+        <Text style={styles.detailCompany}>{item.name}{item.market ? ` · ${item.market}` : ''}</Text>
       </Pressable>
       <View style={styles.detailValueLine}>
-        <Money masked={masked} style={styles.detailValue}>{`${item.value}.00`}</Money>
-        <Delta style={styles.detailChange}>{ticker === 'NVDA' ? '+$4,332  +2.41%' : `${item.pnl}  ${item.day}`}</Delta>
+        <Money masked={masked} style={styles.detailValue}>{item.value}</Money>
+        <Delta style={styles.detailChange}>{`${item.dailyPnL ?? item.pnl}  ${item.day}`}</Delta>
       </View>
+		{error && (
+			<View style={[styles.insight, styles.screenInsetCard]}>
+				<Text style={styles.insightTitle}>详情更新失败</Text>
+				<Text style={styles.insightBody}>{error}</Text>
+			</View>
+		)}
       <Text style={styles.detailSubline}>持有 {item.qty} 股 · 均价 {item.avg} · 现价 {item.price}</Text>
       <View style={styles.detailStatBand}>
         <View style={styles.statHalf}>
@@ -52,11 +74,11 @@ export function PositionDetailScreen({ ticker, masked, onBack, items = holdings 
       </View>
       <Text style={styles.detailSectionLabel}>成本与税务</Text>
       <Card style={styles.detailInfoCard}>
-        <InfoRow label="总成本" value={cost} masked={masked} />
+        <InfoRow label="总成本" value={item.costBasis ?? item.avg} masked={masked} />
         <Divider />
-        <InfoRow label="持有最久" value={ticker === 'NVDA' ? 'IBKR · 2 年 4 个月' : 'IBKR · 1 年 8 个月'} />
+        <InfoRow label="标的 ID" value={item.instrumentId ? String(item.instrumentId) : '—'} />
         <Divider />
-        <InfoRow label="长期持有份额" value={ticker === 'NVDA' ? '78%' : '64%'} />
+        <InfoRow label="数据时间" value={item.syncedAt ?? '—'} />
       </Card>
     </ScrollView>
   );

@@ -27,7 +27,12 @@ npm run check
 npx expo export --platform web
 ```
 
-未配置服务端地址时使用本地 mock 数据。连接 Traio Core 时设置：
+App 默认连接 `https://traio-app.nite0x.com`。可以在“设置与安全 → 服务端”中测试并保存
+自定义 Core 地址和 API Token；原生端 Token 使用系统安全存储，Web 端保存在浏览器本地存储。
+线上 Core 当前使用密码认证，App 会在启动时读取 `/auth/mode` 并显示对应登录界面；也可以
+直接配置 API Token。登录前同样可以修改服务端配置。
+
+开发时也可以通过环境变量提供首次启动的默认配置：
 
 ```bash
 EXPO_PUBLIC_TRAIO_API_BASE=http://127.0.0.1:38181 \
@@ -35,10 +40,20 @@ EXPO_PUBLIC_TRAIO_API_TOKEN=your-local-token \
 npm run ios
 ```
 
-真机调试需要将 `127.0.0.1` 替换为运行 Core 的局域网地址。App 会并行读取
-`/api/v1/portfolio/overview`、`/api/v1/portfolio/positions` 和
-`/api/v1/portfolio/cash`；下拉刷新时调用 `/api/v1/portfolio/sync`。持仓接口只返回
-服务端按 `instrument_id` 聚合后的统一持仓，不再消费券商原始持仓或旧 snapshot 响应。
+真机调试需要将 `127.0.0.1` 替换为运行 Core 的局域网地址。App 内保存的配置优先于
+环境变量；点击“恢复默认”会回到环境变量或线上默认域名。App 的 API client 与桌面端
+共用同一套 Core 契约，覆盖认证、工作区、关注列表、行情、聚合资产、券商连接、同步、
+IBKR Gateway、设置和服务状态等接口。
+
+界面当前会直接使用以下真实数据：
+
+- 总览、持仓和现金并行读取 `/api/v1/portfolio/*`，下拉刷新先触发同步；
+- 持仓详情读取 `/api/v1/portfolio/positions/:position_id`；
+- 设置页读取券商连接、同步状态与服务端设置，并支持重新授权和立即同步；
+- 配置 Core 后不会再回退到本地演示资产或演示交易。
+
+Core 目前没有交易历史查询接口（仅有下单接口），因此连接 Core 后交易页会显示明确的
+空状态，而不会混入本地伪数据。
 
 ## 文档与设计资产
 

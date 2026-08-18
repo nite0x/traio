@@ -8,9 +8,10 @@ import { styles } from '../styles';
 const filters = ['全部', '买入', '卖出', '分红'] as const;
 type TransactionFilter = typeof filters[number];
 
-export function TransactionsScreen({ masked }: { masked: boolean }) {
+export function TransactionsScreen({ masked, connected = false }: { masked: boolean; connected?: boolean }) {
   const [filter, setFilter] = useState<TransactionFilter>('全部');
-  const list = filter === '全部' ? transactions : transactions.filter((item) => item.type === filter);
+  const source = connected ? [] : transactions;
+  const list = filter === '全部' ? source : source.filter((item) => item.type === filter);
   let lastDate = '';
 
   return (
@@ -20,7 +21,7 @@ export function TransactionsScreen({ masked }: { masked: boolean }) {
         <FilterChips options={filters} value={filter} onChange={setFilter} />
       </View>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.transactionList}>
-        {list.length === 0 ? <EmptyState title="暂无交易" body="此筛选条件下还没有交易记录。" /> : list.map((item, index) => {
+        {list.length === 0 ? <EmptyState title="暂无交易" body={connected ? 'Traio Core 暂未提供交易历史查询接口。' : '此筛选条件下还没有交易记录。'} /> : list.map((item, index) => {
           const showDate = item.date !== lastDate;
           lastDate = item.date;
           return (
@@ -42,7 +43,7 @@ export function TransactionsScreen({ masked }: { masked: boolean }) {
             </View>
           );
         })}
-        <Text style={styles.disclosure}>仅显示已连接账户可读取的记录 · Schwab 仅回溯 90 天</Text>
+        <Text style={styles.disclosure}>{connected ? '已连接 Core · 等待服务端提供交易历史接口' : '演示数据 · 配置 Core 地址后将停止显示'}</Text>
       </ScrollView>
     </View>
   );

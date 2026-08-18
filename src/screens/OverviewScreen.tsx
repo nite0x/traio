@@ -17,6 +17,8 @@ interface OverviewScreenProps {
 	holdings?: Holding[];
 	refreshing?: boolean;
 	onRefresh?: () => void;
+	error?: string | null;
+	connected?: boolean;
 }
 
 const brokers = [
@@ -25,7 +27,7 @@ const brokers = [
   { name: 'Alpaca' as BrokerKey, meta: 'API Key · 30 天后过期', value: '$259,530', day: '+1.02%', warning: true },
 ];
 
-export function OverviewScreen({ masked, onMaskedChange, onCash, onHoldings, portfolio, holdings: liveHoldings, refreshing, onRefresh }: OverviewScreenProps) {
+export function OverviewScreen({ masked, onMaskedChange, onCash, onHoldings, portfolio, holdings: liveHoldings, refreshing, onRefresh, error, connected = false }: OverviewScreenProps) {
 	const [demoRefreshing, setDemoRefreshing] = useState(false);
 	const isRefreshing = onRefresh ? (refreshing ?? false) : demoRefreshing;
 	const visibleHoldings = liveHoldings ?? holdings;
@@ -34,7 +36,7 @@ export function OverviewScreen({ masked, onMaskedChange, onCash, onHoldings, por
 		meta: portfolio.updatedAt ? `已同步 ${portfolio.updatedAt}` : '已同步',
 		value: allocation.amount,
 		day: '—',
-	})) ?? brokers;
+	})) ?? (connected ? [] : brokers);
 
   const refresh = () => {
 		if (onRefresh) {
@@ -58,43 +60,55 @@ export function OverviewScreen({ masked, onMaskedChange, onCash, onHoldings, por
           <Text style={styles.maskButtonText}>{masked ? '显示金额' : '隐藏金额'}</Text>
         </Pressable>
       </View>
-		<Money masked={masked} style={styles.navValue}>{portfolio?.netAssetValue ?? '$1,284,930.45'}</Money>
+			<Money masked={masked} style={styles.navValue}>{portfolio?.netAssetValue ?? (connected ? '—' : '$1,284,930.45')}</Money>
       <View style={styles.dayRow}>
-		<Delta style={styles.dayAmount}>{portfolio?.dailyPnL ?? '+$8,412.20'}</Delta>
-		<Delta style={styles.dayPercent}>{portfolio?.dailyPnLPercent ?? '+0.66%'}</Delta>
+			<Delta style={styles.dayAmount}>{portfolio?.dailyPnL ?? (connected ? '—' : '+$8,412.20')}</Delta>
+			<Delta style={styles.dayPercent}>{portfolio?.dailyPnLPercent ?? (connected ? '—' : '+0.66%')}</Delta>
         <Text style={styles.dayLabel}>今日</Text>
       </View>
+		{error && (
+			<View style={[styles.insight, styles.screenInsetCard]}>
+				<Text style={styles.insightTitle}>无法连接 Traio Core</Text>
+				<Text style={styles.insightBody}>{error}</Text>
+			</View>
+		)}
+		{!!portfolio?.warnings.length && (
+			<View style={[styles.insight, styles.screenInsetCard]}>
+				<Text style={styles.insightTitle}>部分券商数据未同步</Text>
+				<Text style={styles.insightBody}>{portfolio.warnings.join(' · ')}</Text>
+			</View>
+		)}
       <View style={styles.statBand}>
         <Pressable onPress={onCash} style={styles.statHalf} accessibilityRole="button" accessibilityLabel="查看现金详情">
           <Text style={styles.meta}>可用现金</Text>
           <View style={styles.inlineBaseline}>
-			<Money masked={masked} style={styles.statValue}>{portfolio?.availableCash ?? '$84,020'}</Money>
-            <Text style={styles.micro}>3 种货币</Text>
+				<Money masked={masked} style={styles.statValue}>{portfolio?.availableCash ?? (connected ? '—' : '$84,020')}</Money>
+				<Text style={styles.micro}>{portfolio ? `${portfolio.cashByCurrency.length} 种货币` : connected ? '读取中' : '3 种货币'}</Text>
           </View>
         </Pressable>
         <View style={styles.statDivider} />
         <View style={styles.statHalf}>
           <Text style={styles.meta}>总持仓盈亏</Text>
           <View style={styles.inlineBaseline}>
-			<Money masked={masked} style={[styles.statValue, { color: colors.up }]}>{portfolio?.unrealizedPnL ?? '+$249,640'}</Money>
-			<Text style={styles.micro}>{portfolio?.unrealizedPnLPercent ?? '+24.18%'}</Text>
+				<Money masked={masked} style={[styles.statValue, { color: colors.up }]}>{portfolio?.unrealizedPnL ?? (connected ? '—' : '+$249,640')}</Money>
+				<Text style={styles.micro}>{portfolio?.unrealizedPnLPercent ?? (connected ? '—' : '+24.18%')}</Text>
           </View>
         </View>
       </View>
       <View style={styles.allocationWrap}>
 		<View style={styles.allocationBar}>
-		  {(portfolio?.allocations ?? [
-				{ broker: 'Interactive Brokers' as BrokerKey, percentage: 47 },
-				{ broker: 'Charles Schwab' as BrokerKey, percentage: 33 },
-				{ broker: 'Alpaca' as BrokerKey, percentage: 20 },
-			]).map((allocation) => <View key={allocation.broker} style={[styles.allocationSegment, { flex: allocation.percentage, backgroundColor: brokerColor[allocation.broker] }]} />)}
+			  {(portfolio?.allocations ?? (connected ? [] : [
+					{ broker: 'Interactive Brokers' as BrokerKey, percentage: 47 },
+					{ broker: 'Charles Schwab' as BrokerKey, percentage: 33 },
+					{ broker: 'Alpaca' as BrokerKey, percentage: 20 },
+				])).map((allocation) => <View key={allocation.broker} style={[styles.allocationSegment, { flex: allocation.percentage, backgroundColor: brokerColor[allocation.broker] }]} />)}
 		</View>
 		<View style={styles.allocationLegend}>
-		  {(portfolio?.allocations ?? [
-				{ broker: 'Interactive Brokers' as BrokerKey, percentage: 47 },
-				{ broker: 'Charles Schwab' as BrokerKey, percentage: 33 },
-				{ broker: 'Alpaca' as BrokerKey, percentage: 20 },
-			]).map((allocation) => <Text key={allocation.broker} style={styles.microMono}>{allocation.broker === 'Interactive Brokers' ? 'IBKR' : allocation.broker === 'Charles Schwab' ? 'Schwab' : allocation.broker} {allocation.percentage.toFixed(0)}%</Text>)}
+			  {(portfolio?.allocations ?? (connected ? [] : [
+					{ broker: 'Interactive Brokers' as BrokerKey, percentage: 47 },
+					{ broker: 'Charles Schwab' as BrokerKey, percentage: 33 },
+					{ broker: 'Alpaca' as BrokerKey, percentage: 20 },
+				])).map((allocation) => <Text key={allocation.broker} style={styles.microMono}>{allocation.broker === 'Interactive Brokers' ? 'IBKR' : allocation.broker === 'Charles Schwab' ? 'Schwab' : allocation.broker} {allocation.percentage.toFixed(0)}%</Text>)}
         </View>
       </View>
       <Card style={styles.brokerCard}>

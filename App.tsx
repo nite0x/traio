@@ -5,10 +5,11 @@ import { Platform, Text, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TabBar } from './src/components/TabBar';
-import { usePortfolioAPI } from './src/data/api';
+import { useAuthAPI, usePortfolioAPI } from './src/data/api';
 import { holdings as demoHoldings } from './src/data/portfolio';
 import { CashScreen } from './src/screens/CashScreen';
 import { HoldingsScreen } from './src/screens/HoldingsScreen';
+import { LoginScreen } from './src/screens/LoginScreen';
 import { OverviewScreen } from './src/screens/OverviewScreen';
 import { PositionDetailScreen } from './src/screens/PositionDetailScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
@@ -19,7 +20,7 @@ import type { Route, Tab } from './src/types';
 
 const tabRoutes: Route[] = ['overview', 'holdings', 'transactions', 'settings'];
 
-function AppContent() {
+function AppContent({ onLogout }: { onLogout: () => Promise<void> }) {
   const insets = useSafeAreaInsets();
   const [route, setRoute] = useState<Route>('overview');
   const [activeTab, setActiveTab] = useState<Tab>('overview');
@@ -27,7 +28,7 @@ function AppContent() {
   const [selectedTicker, setSelectedTicker] = useState('NVDA');
 	const [toast, setToast] = useState('');
 	const portfolio = usePortfolioAPI();
-	const visibleHoldings = portfolio.data?.holdings.length ? portfolio.data.holdings : demoHoldings;
+	const visibleHoldings = portfolio.data ? portfolio.data.holdings : portfolio.enabled ? [] : demoHoldings;
   const topInset = Platform.OS === 'web' ? 54 : insets.top;
   const bottomInset = Platform.OS === 'web' ? 10 : insets.bottom;
 
@@ -55,6 +56,8 @@ function AppContent() {
 			  holdings={visibleHoldings}
 			  refreshing={portfolio.refreshing}
 			  onRefresh={portfolio.enabled ? portfolio.refresh : undefined}
+			  error={portfolio.error}
+			  connected={portfolio.enabled}
           />
         )}
         {route === 'holdings' && (
@@ -70,9 +73,9 @@ function AppContent() {
         {route === 'position' && (
 		  <PositionDetailScreen ticker={selectedTicker} masked={masked} items={visibleHoldings} onBack={() => setRoute('holdings')} />
         )}
-		{route === 'cash' && <CashScreen masked={masked} portfolio={portfolio.data} onBack={() => setRoute('overview')} />}
-        {route === 'transactions' && <TransactionsScreen masked={masked} />}
-        {route === 'settings' && <SettingsScreen showToast={notify} />}
+		{route === 'cash' && <CashScreen masked={masked} portfolio={portfolio.data} connected={portfolio.enabled} onBack={() => setRoute('overview')} />}
+		{route === 'transactions' && <TransactionsScreen masked={masked} connected={portfolio.enabled} />}
+		{route === 'settings' && <SettingsScreen showToast={notify} onLogout={onLogout} />}
       </View>
       {tabRoutes.includes(route) && (
         <View style={{ paddingBottom: bottomInset, backgroundColor: colors.bg }}>
@@ -93,8 +96,24 @@ export default function App() {
   return (
     <SafeAreaProvider style={styles.safeProvider}>
       <View style={styles.previewRoot}>
-        <AppContent />
+		<AuthRoot />
       </View>
     </SafeAreaProvider>
   );
+}
+
+function AuthRoot() {
+  const auth = useAuthAPI();
+  if (!auth.principal) {
+    return (
+      <LoginScreen
+        mode={auth.mode}
+        loading={auth.loading}
+        error={auth.error}
+        onLogin={auth.login}
+        onRetry={auth.refresh}
+      />
+    );
+  }
+  return <AppContent onLogout={auth.logout} />;
 }

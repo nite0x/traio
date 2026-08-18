@@ -1,10 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Linking, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 
+import { ServerConfigCard } from '../components/ServerConfigCard';
 import { Card, Divider, InfoRow, Toggle } from '../components/ui';
+import { api, isAPIEnabled, useSettingsAPI } from '../data/api';
 import { styles } from '../styles';
 import { colors } from '../theme';
+import type { BrokerConnection } from '../data/api';
 
 const switches = [
   { key: 'bio' as const, title: 'Face ID 解锁', desc: '打开 App 与查看金额时验证' },
@@ -13,29 +15,92 @@ const switches = [
   { key: 'hide' as const, title: '截图隐藏金额', desc: '录屏或截图时自动打码' },
 ];
 
-export function SettingsScreen({ showToast }: { showToast: (text: string) => void }) {
-  const [security, setSecurity] = useState({ bio: true, trade: true, alert: false, hide: false });
+export function SettingsScreen({ showToast, onLogout }: { showToast: (text: string) => void; onLogout: () => Promise<void> }) {
+  const state = useSettingsAPI();
+  const demoConnections = [
+    { id: -1, provider_code: 'IBKR', name: 'Interactive Brokers', environment: 'live', auth_type: 'oauth', enabled: true, status: 'connected' },
+    { id: -2, provider_code: 'SCHWAB', name: 'Charles Schwab', environment: 'live', auth_type: 'oauth', enabled: true, status: 'connected' },
+    { id: -3, provider_code: 'ALPACA', name: 'Alpaca', environment: 'paper', auth_type: 'api_key', enabled: true, status: 'disconnected' },
+  ] as BrokerConnection[];
+  const connections = isAPIEnabled ? state.connections : demoConnections;
+
+  const latestSync = (connectionId: number) => state.syncStatus
+    .filter((status) => status.connection_id === connectionId)
+    .sort((left, right) => right.last_attempt_at.localeCompare(left.last_attempt_at))[0];
+
+  const updateConnection = async (connection: BrokerConnection) => {
+    if (!isAPIEnabled) {
+      showToast(`已进入 ${connection.name} 授权更新流程`);
+      return;
+    }
+    try {
+      const action = await api.brokers.loginConnection(connection.id);
+      if (action.url) await Linking.openURL(action.url);
+      showToast(action.authenticated ? `${connection.name} 已连接` : `请完成 ${connection.name} 授权`);
+      await state.refresh();
+    } catch (reason) {
+      showToast(`授权失败：${reason instanceof Error ? reason.message : String(reason)}`);
+    }
+  };
+
+  const addConnection = async () => {
+    if (!isAPIEnabled) {
+      showToast('已进入券商账户连接流程');
+      return;
+    }
+    try {
+      const providers = await api.brokers.providers();
+      showToast(`可连接：${providers.map((provider) => provider.display_name).join('、')}`);
+    } catch (reason) {
+      showToast(`读取券商列表失败：${reason instanceof Error ? reason.message : String(reason)}`);
+    }
+  };
 
   return (
-    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.settingsContent}>
+    <ScrollView
+      showsVerticalScrollIndicator={false}
+      refreshControl={isAPIEnabled ? <RefreshControl refreshing={state.loading} onRefresh={state.refresh} tintColor={colors.up} /> : undefined}
+      contentContainerStyle={styles.settingsContent}
+    >
       <Text style={styles.screenTitle}>设置与安全</Text>
+	  {state.error && (
+		<View style={[styles.insight, styles.screenInsetCard]}>
+		  <Text style={styles.insightTitle}>设置同步失败</Text>
+		  <Text style={styles.insightBody}>{state.error}</Text>
+		</View>
+      )}
+      <Text style={styles.detailSectionLabel}>服务端</Text>
+      <ServerConfigCard showToast={showToast} />
       <Text style={styles.detailSectionLabel}>已连接账户</Text>
       <Card style={styles.screenInsetCard}>
-        <AccountRow initials="IB" name="Interactive Brokers" meta="OAuth 授权 · 读取 + 交易" color={colors.up} tint="#E3F1EA" />
-        <Divider />
-        <AccountRow initials="CS" name="Charles Schwab" meta="OAuth 授权 · 只读" color={colors.schwab} tint="#E7EBF7" />
-        <Divider />
-        <AccountRow
-          initials="AL"
-          name="Alpaca"
-          meta="API Key · 30 天后过期，需更新密钥"
-          color={colors.warnText}
-          tint="#F6EEDF"
-          warning
-          onUpdate={() => showToast('已进入 Alpaca 授权更新流程')}
-        />
+		{connections.length === 0 ? (
+		  <View style={styles.settingRow}><Text style={styles.settingDesc}>尚未配置券商连接</Text></View>
+		) : connections.map((connection, index) => {
+		  const sync = latestSync(connection.id);
+		  const connected = connection.enabled && connection.status === 'connected' && !sync?.last_error;
+		  const code = connection.provider_code.toUpperCase();
+		  const color = code === 'SCHWAB' ? colors.schwab : code === 'ALPACA' ? colors.warnText : colors.up;
+		  const tint = code === 'SCHWAB' ? '#E7EBF7' : code === 'ALPACA' ? '#F6EEDF' : '#E3F1EA';
+		  const meta = sync?.last_error
+			? sync.last_error
+			: `${connection.auth_type || '授权'} · ${sync?.synced_at ? `同步于 ${sync.synced_at}` : connection.environment}`;
+		  return (
+			<View key={connection.id}>
+			  {index > 0 && <Divider />}
+			  <AccountRow
+				initials={code.slice(0, 2)}
+				name={connection.name || connection.provider_code}
+				meta={meta}
+				color={color}
+				tint={tint}
+				warning={!connected}
+				onUpdate={() => { void updateConnection(connection); }}
+			  />
+			</View>
+		  );
+		})}
       </Card>
-      <Pressable onPress={() => showToast('已进入券商账户连接流程')} style={({ pressed }) => [styles.addButton, styles.screenInsetCard, pressed && styles.pressed]}>
+      <Pressable onPress={() => { void addConnection(); }} style={({ pressed }) => [styles.addButton, styles.screenInsetCard, pressed && styles.pressed]}>
         <Ionicons name="add" size={17} color={colors.secondary} />
         <Text style={styles.addButtonText}>添加券商账户</Text>
       </Pressable>
@@ -49,19 +114,30 @@ export function SettingsScreen({ showToast }: { showToast: (text: string) => voi
             </View>
             <Toggle
               label={item.title}
-              value={security[item.key]}
-              onValueChange={(value) => setSecurity((current) => ({ ...current, [item.key]: value }))}
+              value={state.security[item.key]}
+              onValueChange={(value) => {
+				void state.updateSecurity(item.key, value).catch((reason: unknown) => {
+				  showToast(`保存失败：${reason instanceof Error ? reason.message : String(reason)}`);
+				});
+			  }}
             />
           </View>
         ))}
       </Card>
       <Text style={styles.detailSectionLabel}>数据</Text>
       <Card style={styles.screenInsetCard}>
-        <InfoRow label="同步频率" value="实时（盘中）" />
+        <InfoRow label="同步状态" value={state.loading ? '同步中' : isAPIEnabled ? `${state.syncStatus.length} 项已上报` : '演示模式'} />
         <Divider />
-        <InfoRow label="导出持仓 CSV" value="" onPress={() => showToast('持仓 CSV 已准备导出')} />
+		<InfoRow label="立即同步全部账户" value="" onPress={() => {
+		  if (!isAPIEnabled) return showToast('演示模式无法同步');
+		  void api.portfolio.sync().then(state.refresh).then(() => showToast('账户同步完成')).catch((reason: unknown) => showToast(`同步失败：${reason instanceof Error ? reason.message : String(reason)}`));
+		}} />
         <Divider />
-        <InfoRow label="成本基础与税务口径" value="" onPress={() => showToast('已打开成本基础说明')} />
+		<InfoRow label="连接配置" value={isAPIEnabled ? `${connections.length} 个` : '未连接 Core'} />
+        <Divider />
+        <InfoRow label="退出登录" value="" onPress={() => {
+          void onLogout().catch((reason: unknown) => showToast(`退出失败：${reason instanceof Error ? reason.message : String(reason)}`));
+        }} />
       </Card>
     </ScrollView>
   );
