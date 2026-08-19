@@ -47,7 +47,6 @@ export default function BrokerPage() {
       <PageHeader
         title="券商账户"
         subtitle="管理连接、权限与同步"
-        updatedAt={portfolio.data?.summary.updatedAt}
         actions={<button className="button-v2" disabled={isDemoMode || action.isPending} onClick={() => action.mutate()}><RefreshCw size={14} className={action.isPending ? "spin" : ""} />重新同步</button>}
       />
       {notice && <div className="inline-notice">{notice}</div>}

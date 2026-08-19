@@ -5,7 +5,7 @@ import { usePortfolioSnapshot } from "../data/queries";
 import type { BrokerId } from "../domain/portfolio";
 import { fmt } from "../utils/fmt";
 import {
-  BrokerBadge, DataTable, DataWarnings, EmptyState, ErrorState, FieldControl, LoadingState, MetricItem,
+  BrokerBadge, DataTable, EmptyState, ErrorState, FieldControl, LoadingState, MetricItem,
   Money, PageHeader, Percentage, PerformanceCell, SectionHeading, SummaryStrip,
 } from "../components/design-system";
 import "./v2-pages.css";
@@ -42,8 +42,7 @@ export default function HoldingsPage() {
   const largest = portfolio.data.positions[0];
   return (
     <div className="page v2-page">
-      <PageHeader title="全部持仓" updatedAt={summary.updatedAt} syncedAccounts={summary.syncedAccounts} />
-	  <DataWarnings warnings={portfolio.data.warnings} />
+      <PageHeader title="全部持仓" />
       <SummaryStrip>
         <MetricItem label="持仓市值" value={<Money value={summary.holdingsValue} />} hint={`${portfolio.data.positions.length} 只标的`} />
         <MetricItem label="未实现盈亏" value={<Money value={summary.unrealizedPnl} signed />} hint={<Percentage value={summary.unrealizedPnlPercent} signed />} tone={(summary.unrealizedPnl ?? 0) >= 0 ? "positive" : "negative"} />
