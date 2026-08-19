@@ -115,8 +115,8 @@ export interface TransactionRecord {
   broker: BrokerId;
   side: "buy" | "sell";
   quantity: number;
-  price: number;
-  amount: number;
+  price: number | null;
+  amount: number | null;
   status: TransactionStatus;
   currency: string;
 }

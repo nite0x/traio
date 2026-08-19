@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Save, RotateCcw, ExternalLink, ServerCog } from "lucide-react";
+import { Save, ExternalLink, ServerCog } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { api, Settings } from "../api/client";
 import { Card, Button, Input, Toast, SectionTitle, Toggle } from "../components/ui";
@@ -41,24 +41,6 @@ const emptyBrokerSync: BrokerSyncSettings = {
   enabled: true,
 };
 
-function readSchwabSettings(settings: Settings): SchwabSettings {
-  const schwab = (settings.schwab ?? {}) as Partial<SchwabSettings>;
-  return {
-    client_id: schwab.client_id ?? "",
-    client_secret: schwab.client_secret ?? "",
-    redirect_uri: schwab.redirect_uri ?? emptySchwabSettings.redirect_uri,
-  };
-}
-
-function readAlpacaSettings(settings: Settings): AlpacaSettings {
-  const alpaca = (settings.alpaca ?? {}) as Partial<AlpacaSettings>;
-  return {
-    api_key: alpaca.api_key ?? "",
-    api_secret: alpaca.api_secret ?? "",
-    base_url: alpaca.base_url ?? emptyAlpacaSettings.base_url,
-  };
-}
-
 function readBrokerSync(settings: Settings): BrokerSyncSettings {
   const raw = (settings.broker_sync ?? {}) as Partial<BrokerSyncSettings>;
   return {
@@ -75,10 +57,20 @@ export default function SettingsPage() {
     refetchInterval: 5_000,
     enabled: !isDemoMode,
   });
+  const { data: schwabConfig, isLoading: isSchwabConfigLoading } = useQuery({
+    queryKey: ["schwab-config"],
+    queryFn: api.schwab.config,
+    enabled: !isDemoMode,
+  });
   const { data: alpaca, refetch: refetchAlpaca } = useQuery({
     queryKey: ["alpaca-status"],
     queryFn: api.alpaca.status,
     refetchInterval: 5_000,
+    enabled: !isDemoMode,
+  });
+  const { data: alpacaConfig, isLoading: isAlpacaConfigLoading } = useQuery({
+    queryKey: ["alpaca-config"],
+    queryFn: api.alpaca.config,
     enabled: !isDemoMode,
   });
   const { data, isLoading } = useQuery({
@@ -87,30 +79,38 @@ export default function SettingsPage() {
     enabled: !isDemoMode,
   });
 
-  const [draft, setDraft] = useState("");
   const [schwabSettings, setSchwabSettings] = useState<SchwabSettings>(emptySchwabSettings);
   const [alpacaSettings, setAlpacaSettings] = useState<AlpacaSettings>(emptyAlpacaSettings);
   const [brokerSync, setBrokerSync] = useState<BrokerSyncSettings>(emptyBrokerSync);
   const [schwabCallback, setSchwabCallback] = useState("");
-  const [jsonError, setJsonError] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<{ msg: string; type: "success" | "error" } | null>(null);
 
   useEffect(() => {
-    if (data) {
-      setDraft(JSON.stringify(data, null, 2));
-      setSchwabSettings(readSchwabSettings(data));
-      setAlpacaSettings(readAlpacaSettings(data));
-      setBrokerSync(readBrokerSync(data));
-    }
+    if (data) setBrokerSync(readBrokerSync(data));
   }, [data]);
+
+  useEffect(() => {
+    if (!schwabConfig) return;
+    setSchwabSettings({
+      client_id: "",
+      client_secret: "",
+      redirect_uri: schwabConfig.redirect_uri || emptySchwabSettings.redirect_uri,
+    });
+  }, [schwabConfig]);
+
+  useEffect(() => {
+    if (!alpacaConfig) return;
+    setAlpacaSettings({
+      api_key: "",
+      api_secret: "",
+      base_url: alpacaConfig.base_url || emptyAlpacaSettings.base_url,
+    });
+  }, [alpacaConfig]);
 
   const saveMut = useMutation({
     mutationFn: (s: Settings) => api.settings.put(s),
     onSuccess: (_, saved) => {
       queryClient.setQueryData(["settings"], saved);
-      setDraft(JSON.stringify(saved, null, 2));
-      setSchwabSettings(readSchwabSettings(saved));
-      setAlpacaSettings(readAlpacaSettings(saved));
       setBrokerSync(readBrokerSync(saved));
       void refetchAlpaca();
       setToastMsg({ msg: "设置已保存", type: "success" });
@@ -130,23 +130,49 @@ export default function SettingsPage() {
     });
   };
 
+  const saveSchwabMut = useMutation({
+    mutationFn: (settings: SchwabSettings) => api.schwab.saveConfig(settings),
+    onSuccess: (saved) => {
+      queryClient.setQueryData(["schwab-config"], saved);
+      setSchwabSettings({
+        client_id: "",
+        client_secret: "",
+        redirect_uri: saved.redirect_uri || emptySchwabSettings.redirect_uri,
+      });
+      void refetchSchwab();
+      setToastMsg({ msg: "Schwab 配置已安全保存", type: "success" });
+      setTimeout(() => setToastMsg(null), 2500);
+    },
+    onError: (e) => {
+      setToastMsg({ msg: String(e), type: "error" });
+      setTimeout(() => setToastMsg(null), 4000);
+    },
+  });
+
   const saveSchwabSettings = () => {
-    if (!data) return;
-    saveMut.mutate({
-      ...data,
-      schwab: schwabSettings,
-      broker_sync: brokerSync,
-    });
+    saveSchwabMut.mutate(schwabSettings);
   };
 
-  const saveAlpacaSettings = () => {
-    if (!data) return;
-    saveMut.mutate({
-      ...data,
-      alpaca: alpacaSettings,
-      broker_sync: brokerSync,
-    });
-  };
+  const saveAlpacaMut = useMutation({
+    mutationFn: (settings: AlpacaSettings) => api.alpaca.saveConfig(settings),
+    onSuccess: (saved) => {
+      queryClient.setQueryData(["alpaca-config"], saved);
+      setAlpacaSettings({
+        api_key: "",
+        api_secret: "",
+        base_url: saved.base_url || emptyAlpacaSettings.base_url,
+      });
+      void refetchAlpaca();
+      setToastMsg({ msg: "Alpaca 配置已安全保存", type: "success" });
+      setTimeout(() => setToastMsg(null), 2500);
+    },
+    onError: (e) => {
+      setToastMsg({ msg: String(e), type: "error" });
+      setTimeout(() => setToastMsg(null), 4000);
+    },
+  });
+
+  const saveAlpacaSettings = () => saveAlpacaMut.mutate(alpacaSettings);
 
   const exchangeMut = useMutation({
     mutationFn: () => api.schwab.exchange(schwabCallback),
@@ -160,14 +186,13 @@ export default function SettingsPage() {
 
   const openSchwabAuthorization = async () => {
     try {
-      if (!data) throw new Error("后端未连接，请使用 make tauri-dev 启动应用");
-      const saved = await api.settings.put({
-        ...data,
-        schwab: schwabSettings,
-        broker_sync: brokerSync,
+      const saved = await api.schwab.saveConfig(schwabSettings);
+      queryClient.setQueryData(["schwab-config"], saved);
+      setSchwabSettings({
+        client_id: "",
+        client_secret: "",
+        redirect_uri: saved.redirect_uri || emptySchwabSettings.redirect_uri,
       });
-      queryClient.setQueryData(["settings"], saved);
-      setDraft(JSON.stringify(saved, null, 2));
       const { url } = await api.schwab.oauthUrl();
       await openExternal(url);
     } catch (e) {
@@ -178,31 +203,24 @@ export default function SettingsPage() {
     }
   };
 
-  const handleChange = (v: string) => {
-    setDraft(v);
-    try {
-      JSON.parse(v);
-      setJsonError(null);
-    } catch (e) {
-      setJsonError(String(e));
-    }
-  };
-
-  const handleSave = () => {
-    try {
-      const parsed = JSON.parse(draft);
-      saveMut.mutate(parsed);
-    } catch (e) {
-      setToastMsg({ msg: `JSON 格式错误: ${e}`, type: "error" });
-    }
-  };
-
-  const handleReset = () => {
-    if (data) {
-      setDraft(JSON.stringify(data, null, 2));
-      setJsonError(null);
-    }
-  };
+  const schwabCredentialsConfigured = Boolean(
+    schwabConfig?.client_id_configured && schwabConfig?.client_secret_configured,
+  );
+  const schwabCredentialsEntered = Boolean(
+    schwabSettings.client_id.trim() && schwabSettings.client_secret.trim(),
+  );
+  const canSaveSchwab = Boolean(
+    schwabSettings.redirect_uri.trim() && (schwabCredentialsConfigured || schwabCredentialsEntered),
+  );
+  const alpacaCredentialsConfigured = Boolean(
+    alpacaConfig?.api_key_configured && alpacaConfig?.api_secret_configured,
+  );
+  const alpacaCredentialsEntered = Boolean(
+    alpacaSettings.api_key.trim() && alpacaSettings.api_secret.trim(),
+  );
+  const canSaveAlpaca = Boolean(
+    alpacaSettings.base_url.trim() && (alpacaCredentialsConfigured || alpacaCredentialsEntered),
+  );
 
   return (
     <div className="page">
@@ -253,8 +271,8 @@ export default function SettingsPage() {
               variant="primary"
               size="sm"
               icon={<Save size={13} />}
-              loading={saveMut.isPending}
-              disabled={isLoading || !schwabSettings.client_id.trim() || !schwabSettings.client_secret.trim()}
+              loading={saveSchwabMut.isPending}
+              disabled={isLoading || isSchwabConfigLoading || !canSaveSchwab}
               onClick={saveSchwabSettings}
             >
               保存 Schwab 配置
@@ -263,11 +281,7 @@ export default function SettingsPage() {
               variant="default"
               size="sm"
               icon={<ExternalLink size={13} />}
-              disabled={
-                isLoading ||
-                !schwabSettings.client_id.trim() ||
-                !schwabSettings.client_secret.trim()
-              }
+              disabled={isLoading || isSchwabConfigLoading || !canSaveSchwab || saveSchwabMut.isPending}
               onClick={openSchwabAuthorization}
             >
               打开授权页
@@ -280,12 +294,14 @@ export default function SettingsPage() {
             <span className="settings-field__label">Client ID</span>
             <Input
               className="mono"
+              type="password"
+              autoComplete="off"
               value={schwabSettings.client_id}
               onChange={(event) => setSchwabSettings({
                 ...schwabSettings,
                 client_id: event.target.value,
               })}
-              placeholder="Schwab Developer Portal Client ID"
+              placeholder={schwabConfig?.client_id_configured ? "********" : "Schwab Developer Portal Client ID"}
             />
           </label>
           <label className="settings-field">
@@ -299,7 +315,7 @@ export default function SettingsPage() {
                 ...schwabSettings,
                 client_secret: event.target.value,
               })}
-              placeholder="Schwab Developer Portal Client Secret"
+              placeholder={schwabConfig?.client_secret_configured ? "********" : "Schwab Developer Portal Client Secret"}
             />
           </label>
           <label className="settings-field">
@@ -362,8 +378,8 @@ export default function SettingsPage() {
               variant="primary"
               size="sm"
               icon={<Save size={13} />}
-              loading={saveMut.isPending}
-              disabled={isLoading || !alpacaSettings.api_key.trim() || !alpacaSettings.api_secret.trim()}
+              loading={saveAlpacaMut.isPending}
+              disabled={isLoading || isAlpacaConfigLoading || !canSaveAlpaca}
               onClick={saveAlpacaSettings}
             >
               保存 Alpaca 配置
@@ -381,7 +397,7 @@ export default function SettingsPage() {
                 ...alpacaSettings,
                 api_key: event.target.value,
               })}
-              placeholder="Alpaca Paper API Key ID"
+              placeholder={alpacaConfig?.api_key_configured ? "已配置；留空则保持不变" : "Alpaca Paper API Key ID"}
             />
           </label>
           <label className="settings-field">
@@ -395,7 +411,7 @@ export default function SettingsPage() {
                 ...alpacaSettings,
                 api_secret: event.target.value,
               })}
-              placeholder="Alpaca Paper API Secret"
+              placeholder={alpacaConfig?.api_secret_configured ? "已配置；留空则保持不变" : "Alpaca Paper API Secret"}
             />
           </label>
           <label className="settings-field">
@@ -421,45 +437,6 @@ export default function SettingsPage() {
         )}
       </Card>
 
-      <Card className="settings-card">
-        <div className="settings-card__header">
-          <SectionTitle title="配置 JSON" hint="编辑后点击保存生效" />
-          <div className="settings-card__actions">
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={<RotateCcw size={13} />}
-              onClick={handleReset}
-              disabled={isLoading}
-            >
-              还原
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              icon={<Save size={13} />}
-              loading={saveMut.isPending}
-              onClick={handleSave}
-              disabled={isLoading || !!jsonError}
-            >
-              保存
-            </Button>
-          </div>
-        </div>
-
-        {jsonError && (
-          <div className="settings-json-error">{jsonError}</div>
-        )}
-
-        <textarea
-          className={`settings-textarea mono${jsonError ? " settings-textarea--error" : ""}`}
-          value={isLoading ? "加载中…" : draft}
-          onChange={(e) => handleChange(e.target.value)}
-          disabled={isLoading}
-          rows={28}
-          spellCheck={false}
-        />
-      </Card>
     </div>
   );
 }

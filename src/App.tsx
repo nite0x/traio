@@ -11,6 +11,7 @@ const CashPage = lazy(() => import("./pages/CashPage"));
 const BrokerPage = lazy(() => import("./pages/BrokerPage"));
 const GatewayPage = lazy(() => import("./pages/GatewayPage"));
 const TransactionsPage = lazy(() => import("./pages/TransactionsPage"));
+const CreateTradePage = lazy(() => import("./pages/CreateTradePage"));
 const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 const LoginPage = lazy(() => import("./pages/LoginPage"));
 const ForbiddenPage = lazy(() => import("./pages/ForbiddenPage"));
@@ -43,6 +44,7 @@ export default function App() {
                   <Route path="cash" element={<CashPage />} />
                   <Route path="brokers" element={<BrokerPage />} />
                   <Route path="transactions" element={<TransactionsPage />} />
+                  <Route path="transactions/new" element={<CreateTradePage />} />
                   <Route path="today" element={<TodayPage />} />
                   <Route path="watch" element={<WatchPage />} />
                   <Route path="analysis" element={<AnalysisPage />} />

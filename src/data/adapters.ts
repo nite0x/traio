@@ -1,5 +1,5 @@
-import type { AlpacaStatus, BrokerSyncStatus, IBKRStatus, PortfolioAggregatedPosition, PortfolioCashResponse, PortfolioOverviewResponse, SchwabStatus } from "../api/client";
-import type { AggregatedPosition, BrokerAccount, BrokerAllocation, BrokerId, CashSnapshot, PortfolioCashBalance, PortfolioSnapshot } from "../domain/portfolio";
+import type { AlpacaStatus, BrokerOrder, BrokerSyncStatus, IBKRStatus, PortfolioAggregatedPosition, PortfolioCashResponse, PortfolioOverviewResponse, SchwabStatus } from "../api/client";
+import type { AggregatedPosition, BrokerAccount, BrokerAllocation, BrokerId, CashSnapshot, PortfolioCashBalance, PortfolioSnapshot, TransactionRecord, TransactionStatus } from "../domain/portfolio";
 
 const brokerMeta: Record<BrokerId, { label: string; account: string }> = {
   ibkr: { label: "Interactive Brokers", account: "IBKR Pro" },
@@ -14,6 +14,42 @@ export function brokerFrom(value?: string): BrokerId {
   if (normalized.includes("schwab")) return "schwab";
   if (normalized.includes("alpaca")) return "alpaca";
   return "unknown";
+}
+
+function transactionStatus(status: string): TransactionStatus {
+	const normalized = status.trim().toLowerCase();
+	if (normalized === "filled") return "filled";
+	if (["canceled", "cancelled", "expired"].includes(normalized)) return "cancelled";
+	if (["rejected", "suspended"].includes(normalized)) return "rejected";
+	return "pending";
+}
+
+export function adaptOrders(entries: Array<{ connectionId: number; provider: string; order: BrokerOrder }>): TransactionRecord[] {
+	return entries.map(({ connectionId, provider, order }) => {
+		const quantity = (order.filled_quantity ?? 0) > 0 ? order.filled_quantity ?? 0 : order.quantity ?? 0;
+		const price = [order.average_fill_price, order.limit_price, order.stop_price]
+			.find((value): value is number => value != null && value > 0) ?? null;
+		const side: TransactionRecord["side"] = order.side?.toLowerCase() === "sell" ? "sell" : "buy";
+		return {
+			id: `${connectionId}:${order.id}`,
+			occurredAt: order.updated_at || order.submitted_at || "",
+			symbol: order.symbol || order.instrument_id || "—",
+			broker: brokerFrom(provider),
+			side,
+			quantity,
+			price,
+			amount: price == null ? null : quantity * price,
+			status: transactionStatus(order.status),
+			currency: "USD",
+		};
+	}).sort((a, b) => {
+		const left = Date.parse(a.occurredAt);
+		const right = Date.parse(b.occurredAt);
+		if (!Number.isFinite(left) && !Number.isFinite(right)) return 0;
+		if (!Number.isFinite(left)) return 1;
+		if (!Number.isFinite(right)) return -1;
+		return right - left;
+	});
 }
 
 const addMoney = (values: Array<number | null | undefined>) =>

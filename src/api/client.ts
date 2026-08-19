@@ -128,12 +128,28 @@ export interface Quote {
 }
 
 export interface SchwabStatus {
+  available: boolean;
   authenticated: boolean;
   stream: {
     connected: boolean;
     symbols: number;
     error?: string;
   };
+}
+
+export interface SchwabConfig {
+  redirect_uri: string;
+  client_id_configured: boolean;
+  client_secret_configured: boolean;
+  connection_id?: number;
+  connection_enabled: boolean;
+  available: boolean;
+}
+
+export interface SaveSchwabConfig {
+  client_id: string;
+  client_secret: string;
+  redirect_uri: string;
 }
 
 export interface Position {
@@ -310,6 +326,34 @@ export interface BrokerConnection {
   last_authenticated_at?: string;
 }
 
+export interface BrokerOrder {
+  id: string;
+  client_order_id?: string;
+  account_id: string;
+  symbol?: string;
+  instrument_id?: string;
+  asset_class?: string;
+  side?: string;
+  order_type?: string;
+  quantity?: number;
+  filled_quantity?: number;
+  limit_price?: number;
+  stop_price?: number;
+  average_fill_price?: number;
+  time_in_force?: string;
+  status: string;
+  submitted_at?: string;
+  updated_at?: string;
+  raw_status?: string;
+}
+
+export interface ListOrdersParams {
+  connectionId: number;
+  accountId?: string;
+  status?: string;
+  limit?: number;
+}
+
 export interface BrokerConnectionInput {
   connection_key: string;
   name: string;
@@ -329,11 +373,27 @@ export interface BrokerLoginAction {
 }
 
 export interface AlpacaStatus {
+  available: boolean;
   configured: boolean;
   account_id?: string;
   equity?: number;
   currency?: string;
   error?: string;
+}
+
+export interface AlpacaConfig {
+  base_url: string;
+  api_key_configured: boolean;
+  api_secret_configured: boolean;
+  connection_id?: number;
+  connection_enabled: boolean;
+  available: boolean;
+}
+
+export interface SaveAlpacaConfig {
+  api_key: string;
+  api_secret: string;
+  base_url: string;
 }
 
 export type BrokerSyncDataType =
@@ -451,6 +511,12 @@ export const api = {
   },
 
   schwab: {
+    config: () => request<SchwabConfig>("/api/v1/schwab/config"),
+    saveConfig: (input: SaveSchwabConfig) =>
+      request<SchwabConfig>("/api/v1/schwab/config", {
+        method: "PUT",
+        body: JSON.stringify(input),
+      }),
     status: () => request<SchwabStatus>("/api/v1/schwab/status"),
     oauthUrl: () => request<{ url: string }>("/api/v1/schwab/oauth/url"),
     exchange: (callbackUrl: string) =>
@@ -461,6 +527,12 @@ export const api = {
   },
 
   alpaca: {
+    config: () => request<AlpacaConfig>("/api/v1/alpaca/config"),
+    saveConfig: (input: SaveAlpacaConfig) =>
+      request<AlpacaConfig>("/api/v1/alpaca/config", {
+        method: "PUT",
+        body: JSON.stringify(input),
+      }),
     status: () => request<AlpacaStatus>("/api/v1/alpaca/status"),
   },
 
@@ -500,6 +572,18 @@ export const api = {
       request<{ status: "synced"; connection_id: number }>(`/api/v1/broker-connections/${connectionId}/sync`, {
         method: "POST",
       }),
+  },
+
+  orders: {
+    list: ({ connectionId, accountId, status = "all", limit = 200 }: ListOrdersParams) => {
+      const params = new URLSearchParams({
+        connection_id: String(connectionId),
+        status,
+        limit: String(limit),
+      });
+      if (accountId) params.set("account_id", accountId);
+      return request<BrokerOrder[]>(`/api/v1/orders?${params.toString()}`);
+    },
   },
 
   equity: () => request<EquityResponse>("/api/v1/account/equity"),
