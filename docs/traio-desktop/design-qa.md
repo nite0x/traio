@@ -1,5 +1,9 @@
 # Traio redesign visual QA
 
+Feature-specific design records:
+
+- [Create trade design and acceptance baseline](create-trade-design.md)
+
 ## Comparison target
 
 - Source visual truth:
@@ -24,6 +28,18 @@
   - [`focus-brokers-list.jpg`](../../artifacts/traio-desktop/visual-qa/focus-brokers-list.jpg)
 - Viewport and density: sources and implementations are 1487 × 1058 px at CSS viewport 1487 × 1058 with device scale factor 1. No density normalization was required.
 - State: light theme, Web Demo data, default filters, first broker account expanded.
+
+## Create trade QA — 2026-08-18
+
+The create-trade screen is documented separately because it adds a transactional workflow rather than restyling an existing portfolio view. The maintained design baseline is [Create trade design and acceptance baseline](create-trade-design.md).
+
+- Full comparison: [`trade-create-comparison.png`](../../artifacts/traio-desktop/visual-qa/trade-create-comparison.png)
+- Workspace comparison: [`trade-create-comparison-focus.png`](../../artifacts/traio-desktop/visual-qa/trade-create-comparison-focus.png)
+- First implementation: [`trade-create-implementation-iteration-1.jpg`](../../artifacts/traio-desktop/visual-qa/trade-create-implementation-iteration-1.jpg)
+- Final implementation: [`trade-create-implementation-final.jpg`](../../artifacts/traio-desktop/visual-qa/trade-create-implementation-final.jpg)
+- Responsive evidence: [`1024 top`](../../artifacts/traio-desktop/visual-qa/trade-create-responsive-1024-top.jpg), [`1024 bottom`](../../artifacts/traio-desktop/visual-qa/trade-create-responsive-1024-bottom.jpg), [`720`](../../artifacts/traio-desktop/visual-qa/trade-create-responsive-720.jpg)
+
+Result: passed. The final 1440 px implementation preserves the reference hierarchy and three-step workspace. At 1024 px the order impact moves below account and order settings; at 720 px all three steps become a single vertical flow while the icon rail remains available. No clipped controls or page-level horizontal overflow are visible in the captured states.
 
 ## Findings
 

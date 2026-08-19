@@ -8,7 +8,7 @@
 |---|---|---|---|
 | `traio` | [`docs/traio/`](docs/traio/) | — | — |
 | `traio-app` | [`docs/traio-app/server-api-requirements.md`](docs/traio-app/server-api-requirements.md) | [`design/traio-app/reference/`](design/traio-app/reference/) | [`artifacts/traio-app/visual-qa/`](artifacts/traio-app/visual-qa/) |
-| `traio-desktop` | [`docs/traio-desktop/design-qa.md`](docs/traio-desktop/design-qa.md) | [`design/traio-desktop/reference/`](design/traio-desktop/reference/) | [`artifacts/traio-desktop/visual-qa/`](artifacts/traio-desktop/visual-qa/) |
+| `traio-desktop` | [`创建交易设计`](docs/traio-desktop/create-trade-design.md) · [`视觉 QA`](docs/traio-desktop/design-qa.md) | [`design/traio-desktop/reference/`](design/traio-desktop/reference/) | [`artifacts/traio-desktop/visual-qa/`](artifacts/traio-desktop/visual-qa/) |
 
 核心架构文档：
 
