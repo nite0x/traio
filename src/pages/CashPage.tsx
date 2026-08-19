@@ -1,7 +1,7 @@
 import { useCashSnapshot } from "../data/queries";
 import { fmt } from "../utils/fmt";
 import {
-  DataTable, DataWarnings, EmptyState, ErrorState, LoadingState, MetricItem, Money, PageHeader,
+  DataTable, EmptyState, ErrorState, LoadingState, MetricItem, Money, PageHeader,
   Percentage, SectionHeading, SegmentedAllocationBar, SummaryStrip,
 } from "../components/design-system";
 import "./v2-pages.css";
@@ -14,8 +14,7 @@ export default function CashPage() {
   const data = cash.data;
   return (
     <div className="page v2-page">
-      <PageHeader title="现金与币种" updatedAt={data.updatedAt} />
-	  <DataWarnings warnings={data.warnings} />
+      <PageHeader title="现金与币种" />
       <SummaryStrip>
         <MetricItem label="可用现金" value={<Money value={data.availableCash} />} hint={`基准币种 ${data.baseCurrency}`} />
         <MetricItem label="基准币种现金" value={<Money value={data.baseCurrencyCash} />} hint={<Percentage value={data.availableCash ? (data.baseCurrencyCash ?? 0) / data.availableCash * 100 : null} />} />

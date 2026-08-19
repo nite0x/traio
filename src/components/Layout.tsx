@@ -11,8 +11,11 @@ import {
   LogOut,
 } from "lucide-react";
 import { useBackendStatus } from "../hooks/useBackend";
+import { useBrokerAccounts } from "../data/queries";
+import type { BrokerAccount, BrokerId } from "../domain/portfolio";
 import { isDemoMode, startWindowDrag } from "../platform";
 import { useAuth, type Permission } from "../auth/AuthContext";
+import { fmt } from "../utils/fmt";
 import "./Layout.css";
 
 const NAV: Array<{ to: string; icon: typeof Blocks; label: string; permission?: Permission }> = [
@@ -28,12 +31,56 @@ const NAV: Array<{ to: string; icon: typeof Blocks; label: string; permission?: 
 function BackendIndicator() {
   const status = useBackendStatus();
   const effectiveStatus = isDemoMode ? "demo" : status;
-  const label = isDemoMode ? "Demo 数据" : status === "online" ? "数据已连接" : status === "offline" ? "数据离线" : "正在连接";
+  const label = isDemoMode ? "Demo 数据" : status === "online" ? "Traio 服务在线" : status === "offline" ? "Traio 服务离线" : "正在连接服务";
   return (
     <div className={`backend-indicator backend-indicator--${effectiveStatus}`}>
       <i />
       <span>{label}</span>
     </div>
+  );
+}
+
+const SIDEBAR_BROKERS: Array<{ id: Exclude<BrokerId, "unknown">; label: string }> = [
+  { id: "ibkr", label: "IBKR" },
+  { id: "schwab", label: "Schwab" },
+  { id: "alpaca", label: "Alpaca" },
+];
+
+function connectionLabel(broker: Exclude<BrokerId, "unknown">, account?: BrokerAccount) {
+  if (!account) return "状态不可用";
+  if (broker === "ibkr") return account.status === "connected" ? "在线" : "未登录";
+  if (broker === "schwab") return account.status === "connected" ? "已授权" : "未授权";
+  return account.status === "connected" ? "已配置" : "未配置";
+}
+
+function BrokerStatusList() {
+  const accounts = useBrokerAccounts();
+  return (
+    <section className="sidebar-brokers" aria-labelledby="sidebar-brokers-title">
+      <div className="sidebar-brokers__header">
+        <span id="sidebar-brokers-title">券商数据</span>
+        <NavLink to="/brokers">管理</NavLink>
+      </div>
+      <ul>
+        {SIDEBAR_BROKERS.map((broker) => {
+          const account = accounts.data?.find((item) => item.broker === broker.id);
+          const state = connectionLabel(broker.id, account);
+          const syncLabel = account?.syncedAt ? `最近同步 ${fmt.relativeTime(account.syncedAt)}` : "尚未同步";
+          const accessibleLabel = `${broker.label}，${state}，${syncLabel}`;
+          return (
+            <li key={broker.id}>
+              <NavLink className="sidebar-broker" to="/brokers" aria-label={accessibleLabel} title={accessibleLabel}>
+                <i className={account?.syncedAt ? "has-data" : "no-data"} />
+                <span className="sidebar-broker__copy">
+                  <span><strong>{broker.label}</strong><em>{accounts.isLoading ? "读取中" : state}</em></span>
+                  <small>{accounts.isLoading ? "正在读取状态…" : syncLabel}</small>
+                </span>
+              </NavLink>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
@@ -89,6 +136,7 @@ export default function Layout() {
               <button aria-label="退出登录" title="退出登录" onClick={() => void auth.logout()}><LogOut size={15} /></button>
             </div>
           )}
+          <BrokerStatusList />
           <BackendIndicator />
         </div>
       </nav>

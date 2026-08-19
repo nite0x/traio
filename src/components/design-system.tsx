@@ -19,6 +19,7 @@ export function PageHeader({ title, subtitle, updatedAt, syncedAccounts, actions
   actions?: ReactNode;
   showSync?: boolean;
 }) {
+  const hasSyncMetadata = updatedAt !== undefined || syncedAccounts !== undefined;
   const syncText = updatedAt
     ? `${syncedAccounts != null ? `${syncedAccounts} 个账户已同步 · ` : ""}更新于 ${fmt.relativeTime(updatedAt)}`
     : "等待首次同步";
@@ -29,7 +30,7 @@ export function PageHeader({ title, subtitle, updatedAt, syncedAccounts, actions
         {subtitle && <p>{subtitle}</p>}
       </div>
       <div className="v2-page-header__right">
-        {showSync && <span className="v2-sync-copy">{syncText}</span>}
+        {showSync && hasSyncMetadata && <span className="v2-sync-copy">{syncText}</span>}
         {actions}
       </div>
     </header>
