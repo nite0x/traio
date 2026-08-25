@@ -38,3 +38,6 @@ src-tauri/binaries/*
 artifacts/
 design/
 design-qa.md
+.vercel
+.env.local
+.env.*.local
