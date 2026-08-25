@@ -7,6 +7,7 @@ const configuredBase = isDesktop ? "" : (import.meta.env.VITE_API_BASE ?? "");
 
 let tokenPromise: Promise<string> | undefined;
 let basePromise: Promise<string> | undefined;
+let csrfTokenValue = "";
 
 async function apiBase(): Promise<string> {
   if (!basePromise) {
@@ -25,6 +26,7 @@ async function apiToken(): Promise<string> {
 }
 
 function csrfToken(): string {
+  if (csrfTokenValue) return csrfTokenValue;
   if (typeof document === "undefined") return "";
   const entry = document.cookie.split("; ").find((cookie) => cookie.startsWith("traio_csrf="));
   return entry ? decodeURIComponent(entry.slice("traio_csrf=".length)) : "";
@@ -52,9 +54,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       ...init?.headers,
     },
   });
+  const responseCSRFToken = res.headers.get("X-CSRF-Token")?.trim();
+  if (responseCSRFToken) csrfTokenValue = responseCSRFToken;
   if (!res.ok) {
     const body = await res.text();
     if (res.status === 401 && typeof window !== "undefined" && path !== "/auth/me") {
+      csrfTokenValue = "";
       window.dispatchEvent(new Event("traio:unauthorized"));
     }
     let message = body || `请求失败（${res.status}）`;
@@ -455,7 +460,10 @@ export const api = {
         method: "POST",
         body: JSON.stringify({ username, password, return_to: returnTo }),
       }),
-    logout: () => request<void>("/auth/logout", { method: "POST" }),
+    logout: async () => {
+      await request<void>("/auth/logout", { method: "POST" });
+      csrfTokenValue = "";
+    },
     members: () => request<WorkspaceMember[]>("/api/v1/workspace/members"),
     inviteMember: (email: string, role: Exclude<AuthRole, "owner">) =>
       request<void>("/api/v1/workspace/invites", {
