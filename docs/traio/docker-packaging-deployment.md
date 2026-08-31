@@ -252,16 +252,18 @@ TRAIO_ALLOWED_API_HOSTS=traio.example.com
 
 反向代理需要保留原始 `Host`、`X-Forwarded-Proto`，并支持 WebSocket Upgrade。
 
-### 6.2 IBKR 登录代理
+### 6.2 IBKR Gateway Manager
 
-如需通过服务域名登录容器内的 IBKR Gateway，为 API 和 IBKR 登录代理准备两个独立 HTTPS Origin：
+IBKR Gateway 不再运行在 Traio 容器中。单独部署 `ibkr-gateway-manager`，并给它
+独立的持久卷和 HTTPS Origin：
 
 ```dotenv
 TRAIO_ALLOWED_API_HOSTS=alice.traio.example.com
-TRAIO_IBKR_PROXY_URL=https://alice-ibkr.traio.example.com
 ```
 
-两个域名均反向代理到同一个 Traio 容器的 `8080` 端口，并保留原始 `Host`。不要将 Gateway 的 `5680` 端口发布到宿主机或公网。
+在 Traio 的 IBKR connection 中将 `gateway_url` 指向所选实例的 Gateway proxy
+origin，并把该实例的 `proxy_token` 保存为 `gateway_token`。Manager origin 和全局
+`api_token` 只用于管理接口。不要将真实 Gateway 的 `5680` 端口发布到宿主机或公网。
 
 ### 6.3 使用 OIDC
 
@@ -361,8 +363,6 @@ docker image ls traio-server
 | `TRAIO_COOKIE_SECURE` | `false` | HTTPS 部署必须改为 `true` |
 | `TRAIO_SESSION_TTL` | `12h` | 登录会话有效期 |
 | `TRAIO_ALLOWED_API_HOSTS` | 空 | 允许访问 API 的 Host，多个值用逗号分隔 |
-| `TRAIO_IBKR_PROXY_URL` | 空 | IBKR 登录代理的独立 HTTPS Origin |
-| `TRAIO_IBKR_GATEWAY_LIFECYCLE` | `managed` | Docker 中由服务管理 Gateway 生命周期 |
 
 完整可配置项以 `traio/docker.env.example` 和 `traio/compose.yaml` 为准。
 

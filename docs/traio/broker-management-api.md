@@ -283,23 +283,15 @@ curl -sS -X PUT \
 
 ### IBKR
 
-券商级 `config`：
-
-| 字段 | 类型 | 说明 |
-|---|---|---|
-| `bundled_gateway_dir` | path | 内置 Gateway 目录 |
-| `download_proxy` | URL | Gateway 下载代理 |
-| `gateway_proxy_host` | URL | Gateway 上游地址 |
-| `gateway_allow_ips` | string[] | 允许访问 Gateway 的 IP |
-
 连接级字段：
 
 | 位置 | 字段 | 说明 |
 |---|---|---|
 | 顶层 | `username` | IBKR 登录用户名 |
-| `config` | `gateway_url` | Gateway 地址 |
+| `config` | `gateway_url` | Manager 为该实例提供的 Gateway proxy origin |
 | `config` | `flex_query_id` | Flex Query ID |
 | `config` | `flex_base_url` | Flex API 地址，可选 |
+| `secrets` | `gateway_token` | 该实例的 `proxy_token`，可选 |
 | `secrets` | `flex_token` | Flex Token |
 
 ### Schwab

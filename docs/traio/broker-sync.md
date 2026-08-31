@@ -75,7 +75,7 @@ Traio 只会停止同时满足 PID 文件、Gateway 命令行和 Gateway 工作�
 
 ## Gateway 安装、升级与回滚
 
-网络安装只接受 Traio 内置发布清单中的 Gateway ZIP。当前清单固定版本、文件
+网络安装只接受 `ibkr-gateway-manager` 内置发布清单中的 Gateway ZIP。当前清单固定版本、文件
 大小和 SHA-256；下载、大小或摘要任一不匹配都会终止安装，现有 Gateway 不会
 被替换。安装先在同一文件系统的私有临时目录完成解压、结构校验、配置写入与
 权限收紧，再通过目录重命名原子切换。
@@ -92,7 +92,7 @@ curl -sS -i -X POST \
   http://127.0.0.1:38181/api/v1/ibkr/gateway/rollback
 ```
 
-升级前的目录保留为 `<gateway_dir>.rollback`。新版本无法启动时 Traio 会自动
+升级前的目录保留为 `<gateway_dir>.rollback`。新版本无法启动时 Manager 会自动
 恢复上一版；手动回滚会交换当前版和上一版，因此可再次调用实现受控前滚。
 `GET /api/v1/ibkr/gateway/status` 额外返回：
 
@@ -101,10 +101,10 @@ curl -sS -i -X POST \
 - `rollback_available`
 
 启动、停止、重连、升级和回滚接口现在会等待操作完成，并直接返回具体错误，
-不再只返回后台任务已受理。Traio 服务通过 `traio-server.lock` 保证同一运行目录
-只有一个实例；Gateway 通过 `<gateway_dir>.manager.lock` 防止跨服务重复管理。
+不再只返回后台任务已受理。Manager 通过 `<gateway_dir>.manager.lock` 防止多个
+进程管理同一个 Gateway 目录。
 
-Gateway 管理审计写入 `<gateway_dir>.audit.jsonl`，权限为 `0600`。审计内容只
+Manager 的 Gateway 管理审计写入 `<gateway_dir>.audit.jsonl`，权限为 `0600`。审计内容只
 包含时间、事件、结果和脱敏详情，不记录 Authorization、Cookie、密码、TOTP
 或 Token 值。文件达到 5 MiB 时轮转为 `.audit.jsonl.1`。
 

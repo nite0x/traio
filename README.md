@@ -14,6 +14,7 @@
 
 - [`instrument_id` 统一资产身份](docs/traio/instrument-identity.md)
 - [券商账户同步](docs/traio/broker-sync.md)
+- [IBKR Gateway Manager 使用与运维手册](docs/traio/ibkr-gateway-management.md)
 - [数据库结构](docs/traio/database-schema.md)
 - [Docker 打包与部署](docs/traio/docker-packaging-deployment.md)
 - [2026-08-18 EC2 部署复盘与运维配置](docs/traio/deployment-2026-08-18.md)
