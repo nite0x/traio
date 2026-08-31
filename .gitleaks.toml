@@ -1,0 +1,8 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Generated and local-only paths"
+paths = [
+  '''(^|/)(\.claude|\.codegraph|\.cursor|\.expo|\.idea|\.vscode|android|dist|ios|node_modules)(/|$)''',
+]
