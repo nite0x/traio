@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "31 2 * * 2"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: traio-desktop
+      - uses: actions/checkout@v5
+        with:
+          repository: nite0x/traio
+          path: traio
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: traio-desktop/package-lock.json
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: traio/go.mod
+          cache: true
+          cache-dependency-path: traio/go.sum
+      - name: Install Rust stable
+        run: |
+          rustup update stable
+          rustup default stable
+      - run: npm ci
+        working-directory: traio-desktop
+      - run: make check TRAIO_BACKEND_DIR=../traio
+        working-directory: traio-desktop
+
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Secret scan
+        run: docker run --rm --volume "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 dir --redact --no-banner /repo
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Node dependency audit
+        run: npm audit --audit-level=high
+      - name: Rust dependency audit
+        run: |
+          cargo install cargo-audit --locked --version 0.22.2
+          cargo audit --file src-tauri/Cargo.lock

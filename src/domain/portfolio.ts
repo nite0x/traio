@@ -88,6 +88,8 @@ export type BrokerConnectionState = "connected" | "attention" | "disconnected";
 
 export interface BrokerAccount {
   id: string;
+  connectionId?: number | null;
+  connectionKey?: string | null;
   broker: BrokerId;
   accountName: string;
   brokerName: string;
@@ -101,6 +103,8 @@ export interface BrokerAccount {
   syncedAt: string | null;
   connectionMethod: string | null;
   accountType: string | null;
+  environment?: string | null;
+  enabled?: boolean;
   maskedAccountId: string | null;
   supportedCurrencies: string[];
   detail: string | null;

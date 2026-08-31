@@ -31,19 +31,24 @@ export function useCashSnapshot() {
 export function useBrokerAccounts() {
   const portfolio = usePortfolioSnapshot();
   return useQuery({
-    queryKey: ["broker-accounts", isDemoMode ? "demo" : "api", portfolio.dataUpdatedAt],
+    // Portfolio polling must not create a brand-new account query. A changing
+    // key clears the table and shows the full-page loading state every time the
+    // portfolio refreshes; the regular account poll below will pick up the
+    // latest portfolio snapshot without discarding the existing rows.
+    queryKey: ["broker-accounts", isDemoMode ? "demo" : "api"],
     enabled: true,
     queryFn: async () => {
       if (isDemoMode) return demoBrokerAccounts;
       const results = await Promise.allSettled([
-        api.ibkr.status(), api.schwab.status(), api.alpaca.status(), api.brokers.status(),
+        api.schwab.status(), api.alpaca.status(), api.brokers.status(), api.brokers.connections(), api.brokers.ibkrManager.gateways(),
       ]);
       if (results.every((result) => result.status === "rejected")) throw new Error("无法读取券商连接状态");
       return adaptBrokerAccounts({
-        ibkr: results[0].status === "fulfilled" ? results[0].value : undefined,
-        schwab: results[1].status === "fulfilled" ? results[1].value : undefined,
-        alpaca: results[2].status === "fulfilled" ? results[2].value : undefined,
-        sync: results[3].status === "fulfilled" ? results[3].value : [],
+        schwab: results[0].status === "fulfilled" ? results[0].value : undefined,
+        alpaca: results[1].status === "fulfilled" ? results[1].value : undefined,
+        sync: results[2].status === "fulfilled" ? results[2].value : [],
+        connections: results[3].status === "fulfilled" ? results[3].value : undefined,
+        ibkrGateways: results[4].status === "fulfilled" ? results[4].value : undefined,
         portfolio: portfolio.data,
       });
     },

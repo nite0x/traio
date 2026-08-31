@@ -52,6 +52,12 @@
 .stop-choice-grid button:disabled { opacity: .5; cursor: not-allowed; }
 .stop-choice-grid b { font-size: 12.5px; }
 .stop-choice-grid span { color: var(--text-2); font-size: 11px; line-height: 1.5; }
+.gateway-delete-summary { display: grid; gap: 9px; padding: 24px; }
+.gateway-delete-summary span { color: var(--text-2); font-size: 11px; font-weight: 600; }
+.gateway-delete-summary code { overflow-wrap: anywhere; padding: 11px 12px; border: 1px solid var(--border); border-radius: 8px; color: var(--text-2); background: var(--surface-sunk); font: 10.5px/1.5 var(--font-mono); }
+.gateway-delete-summary strong { color: var(--negative); font-size: 11.5px; }
+.gateway-delete-confirm { color: #fff; border-color: var(--negative); background: var(--negative); }
+.gateway-delete-confirm:hover:not(:disabled) { filter: brightness(.94); }
 
 .connection-table { min-width: 880px; }
 .connection-name { display: grid; gap: 5px; }
@@ -63,6 +69,7 @@
 .connection-source--external { color: #356b95; background: rgba(53,107,149,.09); }
 .connection-actions { display: flex; justify-content: flex-end; gap: 11px; }
 .connection-actions .row-expand:disabled { opacity: .45; cursor: not-allowed; }
+.connection-manager-note { padding: 10px 12px; border: 1px solid #ead9b8; border-radius: 8px; color: #795c22; background: #fbf5e9; font-size: 11px; line-height: 1.5; }
 .connection-source-picker { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .connection-source-picker button { min-height: 76px; display: flex; align-items: flex-start; gap: 10px; padding: 14px; border: 1px solid var(--border); border-radius: 10px; text-align: left; color: var(--text-2); background: var(--surface-sunk); cursor: pointer; }
 .connection-source-picker button.is-active { border-color: var(--positive); color: var(--positive); background: var(--positive-soft); box-shadow: 0 0 0 2px rgba(28,124,75,.06); }

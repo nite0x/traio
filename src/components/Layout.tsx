@@ -13,7 +13,7 @@ import {
 import { useBackendStatus } from "../hooks/useBackend";
 import { useBrokerAccounts } from "../data/queries";
 import type { BrokerAccount, BrokerId } from "../domain/portfolio";
-import { isDemoMode, startWindowDrag } from "../platform";
+import { isDemoMode, isDesktop, startWindowDrag } from "../platform";
 import { useAuth, type Permission } from "../auth/AuthContext";
 import { fmt } from "../utils/fmt";
 import "./Layout.css";
@@ -22,7 +22,7 @@ const NAV: Array<{ to: string; icon: typeof Blocks; label: string; permission?: 
   { to: "/", icon: Blocks, label: "资产总览" },
   { to: "/holdings", icon: Briefcase, label: "持仓" },
   { to: "/cash", icon: CircleDollarSign, label: "现金" },
-  { to: "/brokers", icon: Landmark, label: "券商" },
+  { to: "/brokers", icon: Landmark, label: "账户" },
   { to: "/transactions", icon: ArrowLeftRight, label: "交易" },
   { to: "/settings", icon: Settings, label: "设置", permission: "settings.manage" },
   { to: "/settings/members", icon: Users, label: "成员", permission: "members.manage" },
@@ -58,7 +58,7 @@ function BrokerStatusList() {
   return (
     <section className="sidebar-brokers" aria-labelledby="sidebar-brokers-title">
       <div className="sidebar-brokers__header">
-        <span id="sidebar-brokers-title">券商数据</span>
+        <span id="sidebar-brokers-title">账户状态</span>
         <NavLink to="/brokers">管理</NavLink>
       </div>
       <ul>
@@ -115,7 +115,9 @@ export default function Layout() {
 
         <div className="sidebar__section-label">工作区</div>
         <ul className="sidebar__nav">
-          {NAV.filter(({ permission }) => !permission || auth.can(permission)).map(({ to, icon: Icon, label }) => (
+          {NAV.filter(({ to, permission }) =>
+            (!isDesktop || to !== "/settings/members") && (!permission || auth.can(permission))
+          ).map(({ to, icon: Icon, label }) => (
             <li key={to}>
               <NavLink
                 to={to}

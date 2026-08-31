@@ -1,8 +1,7 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Save, ExternalLink, ServerCog } from "lucide-react";
-import { useNavigate } from "react-router-dom";
-import { api, Settings } from "../api/client";
+import { api, Settings, type BrokerProvider } from "../api/client";
 import { Card, Button, Input, Toast, SectionTitle, Toggle } from "../components/ui";
 import { PageHeader } from "../components/design-system";
 import { isDemoMode, openExternal } from "../platform";
@@ -49,7 +48,6 @@ function readBrokerSync(settings: Settings): BrokerSyncSettings {
 }
 
 export default function SettingsPage() {
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { data: schwab, refetch: refetchSchwab } = useQuery({
     queryKey: ["schwab-status"],
@@ -78,16 +76,36 @@ export default function SettingsPage() {
     queryFn: api.settings.get,
     enabled: !isDemoMode,
   });
+  const providersQuery = useQuery({
+    queryKey: ["broker-providers"],
+    queryFn: api.brokers.providers,
+    enabled: !isDemoMode,
+  });
+  const ibkrProvider = providersQuery.data?.find((provider) => provider.code === "IBKR");
+  const configuredManagerURL = typeof ibkrProvider?.config.manager_url === "string" ? ibkrProvider.config.manager_url : "";
+  const managerTokenConfigured = ibkrProvider?.configured_secret_keys.includes("manager_api_token") ?? false;
+  const managerHealthQuery = useQuery({
+    queryKey: ["ibkr-manager-health", configuredManagerURL],
+    queryFn: api.brokers.ibkrManager.health,
+    enabled: !isDemoMode && Boolean(configuredManagerURL),
+    refetchInterval: 15_000,
+  });
 
   const [schwabSettings, setSchwabSettings] = useState<SchwabSettings>(emptySchwabSettings);
   const [alpacaSettings, setAlpacaSettings] = useState<AlpacaSettings>(emptyAlpacaSettings);
   const [brokerSync, setBrokerSync] = useState<BrokerSyncSettings>(emptyBrokerSync);
+  const [managerBaseURL, setManagerBaseURL] = useState("");
+  const [managerToken, setManagerToken] = useState("");
   const [schwabCallback, setSchwabCallback] = useState("");
   const [toastMsg, setToastMsg] = useState<{ msg: string; type: "success" | "error" } | null>(null);
 
   useEffect(() => {
     if (data) setBrokerSync(readBrokerSync(data));
   }, [data]);
+
+  useEffect(() => {
+    setManagerBaseURL(configuredManagerURL);
+  }, [configuredManagerURL]);
 
   useEffect(() => {
     if (!schwabConfig) return;
@@ -129,6 +147,28 @@ export default function SettingsPage() {
       broker_sync: next,
     });
   };
+
+  const saveManagerMut = useMutation({
+    mutationFn: () => api.brokers.updateProvider(
+      "IBKR",
+      { manager_url: managerBaseURL.trim() },
+      managerToken.trim() ? { manager_api_token: managerToken.trim() } : null,
+    ),
+    onSuccess: (saved) => {
+      queryClient.setQueryData<BrokerProvider[]>(["broker-providers"], (current) =>
+        current ? current.map((provider) => provider.code === saved.code ? saved : provider) : [saved]
+      );
+      void queryClient.invalidateQueries({ queryKey: ["ibkr-manager-health"] });
+      void queryClient.invalidateQueries({ queryKey: ["ibkr-manager-gateways"] });
+      setManagerToken("");
+      setToastMsg({ msg: "IBKR Gateway Manager 配置已验证并保存", type: "success" });
+      setTimeout(() => setToastMsg(null), 2500);
+    },
+    onError: (error) => {
+      setToastMsg({ msg: String(error), type: "error" });
+      setTimeout(() => setToastMsg(null), 4000);
+    },
+  });
 
   const saveSchwabMut = useMutation({
     mutationFn: (settings: SchwabSettings) => api.schwab.saveConfig(settings),
@@ -221,6 +261,10 @@ export default function SettingsPage() {
   const canSaveAlpaca = Boolean(
     alpacaSettings.base_url.trim() && (alpacaCredentialsConfigured || alpacaCredentialsEntered),
   );
+  const canSaveManager = Boolean(managerBaseURL.trim());
+  const openManager = () => {
+    if (configuredManagerURL) void openExternal(`${configuredManagerURL.replace(/\/$/, "")}/manager/`);
+  };
 
   return (
     <div className="page">
@@ -239,10 +283,54 @@ export default function SettingsPage() {
               : "自动同步已关闭"}
           />
           <div className="settings-card__actions">
-            <Button icon={<ServerCog size={14} />} onClick={() => navigate("/settings/gateways")}>管理 Gateway</Button>
+            <Button icon={<ServerCog size={14} />} disabled={!configuredManagerURL} onClick={openManager}>打开 Gateway 管理</Button>
           </div>
         </div>
 
+        <div className="settings-manager-config">
+          <label className="settings-field">
+            <span className="settings-field__label">Gateway Manager 地址</span>
+            <Input
+              className="mono"
+              type="url"
+              value={managerBaseURL}
+              onChange={(event) => setManagerBaseURL(event.target.value)}
+              placeholder="https://manager.example.com:8088"
+              disabled={providersQuery.isLoading || saveManagerMut.isPending}
+            />
+            <span className="settings-field__hint">填写 Manager 服务的 HTTP(S) origin，不包含 /manager 或其他路径</span>
+          </label>
+          <label className="settings-field">
+            <span className="settings-field__label">Manager API Token</span>
+            <Input
+              className="mono"
+              type="password"
+              autoComplete="off"
+              value={managerToken}
+              onChange={(event) => setManagerToken(event.target.value)}
+              placeholder={managerTokenConfigured ? "已配置；留空则保持不变" : "Manager api_token（未启用认证可留空）"}
+              disabled={providersQuery.isLoading || saveManagerMut.isPending}
+            />
+            <span className="settings-field__hint">Token 作为只写 secret 保存在 IBKR broker provider 中，界面不会回显</span>
+          </label>
+          <div className="settings-manager-config__action">
+            <span>{managerHealthQuery.data?.status === "ok" ? "Manager 在线" : configuredManagerURL ? "Manager 状态待确认" : "保存时会验证 /healthz 与实例列表"}</span>
+            <Button
+              variant="primary"
+              size="sm"
+              icon={<Save size={13} />}
+              loading={saveManagerMut.isPending}
+              disabled={!canSaveManager}
+              onClick={() => saveManagerMut.mutate()}
+            >
+              保存并验证
+            </Button>
+          </div>
+        </div>
+        {providersQuery.isError && <div className="settings-json-error">{String(providersQuery.error)}</div>}
+        {managerHealthQuery.isError && <div className="settings-json-error">{String(managerHealthQuery.error)}</div>}
+
+        <div className="settings-card__divider" />
         <div className="settings-sync-list">
           <Toggle
             id="sync-master"
@@ -255,7 +343,7 @@ export default function SettingsPage() {
         </div>
 
         <div className="settings-card__divider" />
-        <IBKRConnectionsPanel />
+        <IBKRConnectionsPanel managerURL={configuredManagerURL} />
       </Card>
 
       <Card className="settings-card">

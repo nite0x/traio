@@ -11,9 +11,14 @@ let csrfTokenValue = "";
 
 async function apiBase(): Promise<string> {
   if (!basePromise) {
-    basePromise = configuredBase.trim()
+    const pending = configuredBase.trim()
       ? Promise.resolve(configuredBase.trim().replace(/\/+$/, ""))
       : getApiBase().then((base) => base.trim().replace(/\/+$/, ""));
+    const cached = pending.catch((error) => {
+      if (basePromise === cached) basePromise = undefined;
+      throw error;
+    });
+    basePromise = cached;
   }
   return basePromise;
 }
@@ -21,7 +26,14 @@ async function apiBase(): Promise<string> {
 async function apiToken(): Promise<string> {
   const configured = import.meta.env.VITE_API_TOKEN;
   if (configured) return configured;
-  if (!tokenPromise) tokenPromise = getApiToken();
+  if (!tokenPromise) {
+    const pending = getApiToken();
+    const cached = pending.catch((error) => {
+      if (tokenPromise === cached) tokenPromise = undefined;
+      throw error;
+    });
+    tokenPromise = cached;
+  }
   return tokenPromise;
 }
 
@@ -271,11 +283,28 @@ export interface EquityResponse {
   warning?: string;
 }
 
-export interface IBKRStatus {
+export interface BrokerProvider {
+  code: string;
+  name: string;
+  display_name: string;
+  capabilities: string[];
+  config: Record<string, unknown>;
+  configured_secret_keys: string[];
+}
+
+export interface IBKRManagerHealth {
+  status: "ok" | string;
+}
+
+export interface IBKRManagerGatewayStatus {
   running: boolean;
   authenticated: boolean;
   account: string;
+  lifecycle: string;
   session_age_seconds: number;
+  login_mode: string;
+  login_url?: string;
+  auth_message?: string;
   state: string;
   last_error?: string;
   state_updated_at?: string;
@@ -285,33 +314,14 @@ export interface IBKRStatus {
   rollback_available: boolean;
 }
 
-export interface IBKRGateway {
-  id: number;
-  gateway_key: string;
-  name: string;
-  gateway_url: string;
-  gateway_dir: string;
-  gateway_port: number;
-  lifecycle: "managed" | "persistent";
-  enabled: boolean;
-}
-
-export type IBKRGatewayInput = Omit<IBKRGateway, "id">;
-
-export interface IBKRGatewayDefaults {
-  runtime_dir: string;
-  gateway_root: string;
-  gateway_dir: string;
-  gateway_port: number;
-  gateway_url: string;
-  lifecycle: "managed" | "persistent";
-}
-
-export interface IBKRGatewayStatus extends IBKRStatus {
-  lifecycle: "managed" | "persistent";
-  login_mode: string;
-  login_url?: string;
-  auth_message?: string;
+export interface IBKRManagerGateway {
+  id: string;
+  auto_start: boolean;
+  proxy_listen_addr?: string;
+  proxy_url?: string;
+  proxy_listening: boolean;
+  proxy_token_configured: boolean;
+  status: IBKRManagerGatewayStatus;
 }
 
 export interface BrokerConnection {
@@ -329,6 +339,18 @@ export interface BrokerConnection {
   enabled: boolean;
   status: "connected" | "disconnected" | string;
   last_authenticated_at?: string;
+}
+
+export interface BrokerConnectionAccountImpact {
+  account_id: number;
+  provider_account_id: string;
+  remaining_connections: number;
+}
+
+export interface BrokerConnectionDeleteImpact {
+  connection_id: number;
+  shared_accounts: BrokerConnectionAccountImpact[];
+  orphan_accounts: BrokerConnectionAccountImpact[];
 }
 
 export interface BrokerOrder {
@@ -409,6 +431,7 @@ export type BrokerSyncDataType =
   | "daily_performance";
 
 export interface BrokerSyncStatus {
+  connection_id: number;
   broker: string;
   account?: string;
   data_type: BrokerSyncDataType;
@@ -556,6 +579,18 @@ export const api = {
   },
 
   brokers: {
+    providers: () => request<BrokerProvider[]>("/api/v1/brokers"),
+    updateProvider: (code: string, config: Record<string, unknown>, secrets: Record<string, string> | null) =>
+      request<BrokerProvider>(`/api/v1/brokers/${encodeURIComponent(code)}`, {
+        method: "PUT",
+        body: JSON.stringify({ config, secrets }),
+      }),
+    ibkrManager: {
+      health: () => request<IBKRManagerHealth>("/api/v1/brokers/IBKR/manager/health"),
+      gateways: () => request<IBKRManagerGateway[]>("/api/v1/brokers/IBKR/manager/gateways"),
+      gatewayStatus: (gatewayId: string) =>
+        request<IBKRManagerGatewayStatus>(`/api/v1/brokers/IBKR/manager/gateways/${encodeURIComponent(gatewayId)}/status`),
+    },
     sync: () =>
       request<{ status: "synced" }>("/api/v1/portfolio/sync", {
         method: "POST",
@@ -576,6 +611,12 @@ export const api = {
       }),
     connectionAuthStatus: (connectionId: number) =>
       request<BrokerLoginAction>(`/api/v1/broker-connections/${connectionId}/auth/status`),
+    connectionDeleteImpact: (connectionId: number) =>
+      request<BrokerConnectionDeleteImpact>(`/api/v1/broker-connections/${connectionId}/delete-impact`),
+    deleteConnection: (connectionId: number, confirm = false) =>
+      request<void>(`/api/v1/broker-connections/${connectionId}${confirm ? "?confirm=true" : ""}`, {
+        method: "DELETE",
+      }),
     syncConnection: (connectionId: number) =>
       request<{ status: "synced"; connection_id: number }>(`/api/v1/broker-connections/${connectionId}/sync`, {
         method: "POST",
@@ -598,50 +639,6 @@ export const api = {
 
   news: (symbol: string) =>
     request<NewsArticle[]>(`/api/v1/news/${symbol}`),
-
-  ibkr: {
-    status: () => request<IBKRStatus>("/api/v1/ibkr/gateway/status"),
-    loginUrl: async () => `${await apiBase()}/api/v1/ibkr/gateway/login`,
-    start: () =>
-      request<{ status: string }>("/api/v1/ibkr/gateway/start", { method: "POST" }),
-    stop: () =>
-      request<{ status: string }>("/api/v1/ibkr/gateway/stop", { method: "POST" }),
-    reconnect: () =>
-      request<{ status: string }>("/api/v1/ibkr/gateway/reconnect", { method: "POST" }),
-    upgrade: () =>
-      request<{ status: string }>("/api/v1/ibkr/gateway/upgrade", { method: "POST" }),
-    rollback: () =>
-      request<{ status: string }>("/api/v1/ibkr/gateway/rollback", { method: "POST" }),
-    gateways: {
-      list: () => request<IBKRGateway[]>("/api/v1/ibkr/gateways"),
-      defaults: (gatewayKey: string) =>
-        request<IBKRGatewayDefaults>(`/api/v1/ibkr/gateways/defaults?gateway_key=${encodeURIComponent(gatewayKey)}`),
-      create: (input: IBKRGatewayInput) =>
-        request<IBKRGateway>("/api/v1/ibkr/gateways", {
-          method: "POST",
-          body: JSON.stringify(input),
-        }),
-      update: (gatewayId: number, input: IBKRGatewayInput) =>
-        request<IBKRGateway>(`/api/v1/ibkr/gateways/${gatewayId}`, {
-          method: "PUT",
-          body: JSON.stringify(input),
-        }),
-      delete: (gatewayId: number, deleteFiles: boolean) =>
-        request<void>(`/api/v1/ibkr/gateways/${gatewayId}?delete_files=${deleteFiles}`, { method: "DELETE" }),
-      status: (gatewayId: number) =>
-        request<IBKRGatewayStatus>(`/api/v1/ibkr/gateways/${gatewayId}/status`),
-      start: (gatewayId: number) =>
-        request<{ status: string }>(`/api/v1/ibkr/gateways/${gatewayId}/start`, { method: "POST" }),
-      stop: (gatewayId: number, keepSession: boolean) =>
-        request<{ status: string; session_preserved: boolean }>(`/api/v1/ibkr/gateways/${gatewayId}/stop?keep_session=${keepSession}`, { method: "POST" }),
-      reconnect: (gatewayId: number) =>
-        request<{ status: string }>(`/api/v1/ibkr/gateways/${gatewayId}/reconnect`, { method: "POST" }),
-      upgrade: (gatewayId: number) =>
-        request<{ status: string }>(`/api/v1/ibkr/gateways/${gatewayId}/upgrade`, { method: "POST" }),
-      rollback: (gatewayId: number) =>
-        request<{ status: string }>(`/api/v1/ibkr/gateways/${gatewayId}/rollback`, { method: "POST" }),
-    },
-  },
 
   settings: {
     get: () => request<Settings>("/api/v1/settings"),

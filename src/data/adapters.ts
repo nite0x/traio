@@ -1,4 +1,4 @@
-import type { AlpacaStatus, BrokerOrder, BrokerSyncStatus, IBKRStatus, PortfolioAggregatedPosition, PortfolioCashResponse, PortfolioOverviewResponse, SchwabStatus } from "../api/client";
+import type { AlpacaStatus, BrokerConnection, BrokerOrder, BrokerSyncStatus, IBKRManagerGateway, PortfolioAggregatedPosition, PortfolioCashResponse, PortfolioOverviewResponse, SchwabStatus } from "../api/client";
 import type { AggregatedPosition, BrokerAccount, BrokerAllocation, BrokerId, CashSnapshot, PortfolioCashBalance, PortfolioSnapshot, TransactionRecord, TransactionStatus } from "../domain/portfolio";
 
 const brokerMeta: Record<BrokerId, { label: string; account: string }> = {
@@ -174,10 +174,11 @@ export function adaptCash(snapshot: PortfolioSnapshot): CashSnapshot {
 }
 
 interface BrokerInputs {
-  ibkr?: IBKRStatus;
   schwab?: SchwabStatus;
   alpaca?: AlpacaStatus;
+  ibkrGateways?: IBKRManagerGateway[];
   sync: BrokerSyncStatus[];
+  connections?: BrokerConnection[];
   portfolio?: PortfolioSnapshot;
 }
 
@@ -190,23 +191,93 @@ function latestSync(sync: BrokerSyncStatus[], broker: BrokerId) {
   return dates[dates.length - 1] ?? null;
 }
 
-export function adaptBrokerAccounts({ ibkr, schwab, alpaca, sync, portfolio }: BrokerInputs): BrokerAccount[] {
+function connectionMethodLabel(authType: string, fallback: string | null) {
+  switch (authType.trim().toLowerCase()) {
+    case "oauth": return "OAuth";
+    case "api_key":
+    case "apikey": return "API Key";
+    case "interactive": return "Gateway 登录";
+    default: return authType ? authType.replace(/_/g, " ") : fallback;
+  }
+}
+
+export function adaptBrokerAccounts({ schwab, alpaca, ibkrGateways, sync, connections, portfolio }: BrokerInputs): BrokerAccount[] {
   const net = portfolio?.summary.netAssetValue ?? null;
   const positionCount = (broker: BrokerId) => portfolio?.positions.filter((position) => position.brokers.includes(broker)).length ?? null;
   const fromAllocation = (broker: BrokerId) => portfolio?.allocations.find((item) => item.broker === broker);
+  const cashFor = (broker: BrokerId) => portfolio?.cashBalances?.filter((balance) => balance.broker === broker) ?? [];
+  const availableCashFor = (broker: BrokerId) => {
+    const balances = cashFor(broker);
+    if (!balances.length) return null;
+    return addMoney(balances.map((balance) => {
+      if (balance.isBaseCurrency || balance.currency === portfolio?.summary.baseCurrency) return balance.total;
+      return balance.exchangeRate ? balance.total / balance.exchangeRate : null;
+    }));
+  };
+  const accountIdsFor = (broker: BrokerId) => [...new Set([
+    ...cashFor(broker).map((balance) => balance.account),
+    ...sync.filter((item) => brokerFrom(item.broker) === broker).map((item) => item.account),
+    ...(portfolio?.positions
+      .filter((position) => position.brokers.includes(broker))
+      .map((position) => position.account) ?? []),
+  ].filter((account): account is string => Boolean(account?.trim())))];
+  const maskedAccountIdsFor = (broker: BrokerId) => {
+    const accountIds = accountIdsFor(broker);
+    return accountIds.length ? accountIds.map((account) => `•••• ${account.slice(-4)}`).join(" · ") : null;
+  };
+  const currenciesFor = (broker: BrokerId) => [...new Set(cashFor(broker).map((balance) => balance.currency.toUpperCase()))];
   const accounts: BrokerAccount[] = [];
-  if (ibkr) {
-    const allocation = fromAllocation("ibkr");
-    accounts.push({ id: "ibkr", broker: "ibkr", accountName: "IBKR Pro", brokerName: brokerMeta.ibkr.label, assets: allocation?.amount ?? null, percentage: allocation?.percentage ?? null, availableCash: portfolio?.summary.availableCash ?? null, positionCount: positionCount("ibkr"), permission: null, status: ibkr.running && ibkr.authenticated ? "connected" : ibkr.running ? "attention" : "disconnected", statusLabel: ibkr.running && ibkr.authenticated ? "正常" : ibkr.running ? "等待认证" : "已停止", syncedAt: latestSync(sync, "ibkr") ?? ibkr.state_updated_at ?? null, connectionMethod: "Gateway + 本地 API", accountType: null, maskedAccountId: ibkr.account ? `•••• ${ibkr.account.slice(-4)}` : null, supportedCurrencies: [], detail: ibkr.last_error ?? null });
-  }
   if (schwab) {
     const allocation = fromAllocation("schwab");
-    accounts.push({ id: "schwab", broker: "schwab", accountName: "Schwab One", brokerName: brokerMeta.schwab.label, assets: allocation?.amount ?? null, percentage: allocation?.percentage ?? null, availableCash: null, positionCount: positionCount("schwab"), permission: null, status: schwab.authenticated ? "connected" : "attention", statusLabel: schwab.authenticated ? "正常" : "未认证", syncedAt: latestSync(sync, "schwab"), connectionMethod: "OAuth", accountType: null, maskedAccountId: null, supportedCurrencies: [], detail: schwab.stream.error ?? null });
+    accounts.push({ id: "schwab", broker: "schwab", accountName: "Schwab One", brokerName: brokerMeta.schwab.label, assets: allocation?.amount ?? null, percentage: allocation?.percentage ?? null, availableCash: availableCashFor("schwab"), positionCount: positionCount("schwab"), permission: null, status: schwab.authenticated ? "connected" : "attention", statusLabel: schwab.authenticated ? "正常" : "未认证", syncedAt: latestSync(sync, "schwab"), connectionMethod: "OAuth", accountType: null, maskedAccountId: maskedAccountIdsFor("schwab"), supportedCurrencies: currenciesFor("schwab"), detail: schwab.stream.error ?? null });
   }
   if (alpaca) {
     const allocation = fromAllocation("alpaca");
     const assets = alpaca.equity ?? allocation?.amount ?? null;
     accounts.push({ id: "alpaca", broker: "alpaca", accountName: "Alpaca API", brokerName: brokerMeta.alpaca.label, assets, percentage: assets != null && net ? assets / net * 100 : allocation?.percentage ?? null, availableCash: null, positionCount: positionCount("alpaca"), permission: null, status: alpaca.configured ? "connected" : "attention", statusLabel: alpaca.configured ? "正常" : "未配置", syncedAt: latestSync(sync, "alpaca"), connectionMethod: "API Key", accountType: null, maskedAccountId: alpaca.account_id ? `•••• ${alpaca.account_id.slice(-4)}` : null, supportedCurrencies: alpaca.currency ? [alpaca.currency] : [], detail: alpaca.error ?? null });
   }
-  return accounts;
+  if (connections == null) return accounts;
+
+  return connections.flatMap((connection) => {
+    const broker = brokerFrom(connection.provider_code);
+    if (broker === "unknown") return [];
+    const template = accounts.find((account) => account.broker === broker);
+    const enabled = connection.enabled;
+    const connected = enabled && connection.status.toLowerCase() === "connected";
+    const managerGatewayID = typeof connection.config.gateway_id === "string" ? connection.config.gateway_id : "";
+    const managerGateway = broker === "ibkr" ? ibkrGateways?.find((gateway) => gateway.id === managerGatewayID) : undefined;
+    const managerAuthenticated = enabled && managerGateway?.status.authenticated === true;
+    const identifier = connection.provider_user_id || connection.username || managerGateway?.status.account || template?.maskedAccountId?.replace(/^••••\s*/, "") || "";
+    const method = connectionMethodLabel(connection.auth_type, template?.connectionMethod ?? null);
+    const connectionSync = sync.filter((item) => item.connection_id === connection.id);
+    const failedSync = connectionSync
+      .filter((item) => item.last_error)
+      .sort((left, right) => left.last_attempt_at.localeCompare(right.last_attempt_at));
+    const syncError = failedSync[failedSync.length - 1]?.last_error;
+    const syncedAt = latestSync(connectionSync.length ? connectionSync : sync, broker) ?? connection.last_authenticated_at ?? template?.syncedAt ?? null;
+
+    return [{
+      id: String(connection.id),
+      connectionId: connection.id,
+      connectionKey: connection.connection_key,
+      broker,
+      accountName: connection.name || template?.accountName || brokerMeta[broker].account,
+      brokerName: brokerMeta[broker].label,
+      assets: template?.assets ?? null,
+      percentage: template?.percentage ?? null,
+      availableCash: template?.availableCash ?? null,
+      positionCount: template?.positionCount ?? null,
+      permission: template?.permission ?? null,
+      status: connected ? "connected" : enabled ? "attention" : "disconnected",
+      statusLabel: connected ? "连接正常" : enabled ? (managerAuthenticated ? "已登录，待同步" : "需要认证") : "已停用",
+      syncedAt,
+      connectionMethod: method,
+      accountType: template?.accountType ?? null,
+      environment: connection.environment || null,
+      enabled,
+      maskedAccountId: identifier ? `•••• ${identifier.slice(-4)}` : null,
+      supportedCurrencies: template?.supportedCurrencies ?? [],
+      detail: syncError || (managerAuthenticated && !connected ? "Gateway 已认证，正在等待账户与持仓完成首次同步" : template?.detail ?? null),
+    } satisfies BrokerAccount];
+  });
 }

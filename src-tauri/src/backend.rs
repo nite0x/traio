@@ -9,8 +9,6 @@ use tauri_plugin_shell::process::{CommandChild, CommandEvent, TerminatedPayload}
 use tauri_plugin_shell::ShellExt;
 
 const DEV_SERVER_PORT: u16 = 38181;
-const PROD_GATEWAY_PORT: u16 = 5780;
-const DEV_GATEWAY_PORT: u16 = 5680;
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
 const STARTUP_OUTPUT_LIMIT: usize = 16 * 1024;
 
@@ -36,14 +34,11 @@ pub fn ensure_started(app: &AppHandle) -> Result<BackendConnection, String> {
     }
 
     std::fs::create_dir_all(&runtime_dir).map_err(|e| e.to_string())?;
-    let gateway_port = gateway_port();
-
     let mut sidecar = app
         .shell()
         .sidecar("traio-server")
         .map_err(|e| format!("resolve traio-server sidecar: {e}"))?
-        .env("TRAIO_RUNTIME_DIR", &runtime_dir)
-        .env("TRAIO_IBKR_GATEWAY_PORT", gateway_port.to_string());
+        .env("TRAIO_RUNTIME_DIR", &runtime_dir);
     if let Some(port) = configured_server_port() {
         sidecar = sidecar.env("TRAIO_SERVER_PORT", port.to_string());
     }
@@ -173,21 +168,6 @@ fn server_addr(api_base: &str) -> Result<SocketAddr, String> {
         .map_err(|e| format!("invalid backend API URL {api_base}: {e}"))
 }
 
-fn gateway_port() -> u16 {
-    if let Ok(value) = std::env::var("TRAIO_IBKR_GATEWAY_PORT") {
-        if let Ok(port) = value.parse::<u16>() {
-            if port > 0 {
-                return port;
-            }
-        }
-    }
-    if cfg!(debug_assertions) {
-        DEV_GATEWAY_PORT
-    } else {
-        PROD_GATEWAY_PORT
-    }
-}
-
 fn server_healthy(api_base: &str) -> bool {
     match server_addr(api_base) {
         Ok(addr) => TcpStream::connect_timeout(&addr, Duration::from_millis(500)).is_ok(),
@@ -230,9 +210,7 @@ fn wait_for_healthy(
         }
         if Instant::now() >= deadline {
             return Err(startup_error(
-                format!(
-                    "traio-server did not publish a healthy local API address in time"
-                ),
+                format!("traio-server did not publish a healthy local API address in time"),
                 &stderr,
                 &stdout,
             ));
@@ -347,5 +325,15 @@ mod tests {
         append_output(&mut output, b"last message");
         assert_eq!(output.len(), STARTUP_OUTPUT_LIMIT);
         assert!(output.ends_with(b"last message\n"));
+    }
+
+    #[test]
+    fn manager_base_url_accepts_only_an_origin() {
+        assert_eq!(
+            normalize_manager_base_url(" https://manager.example.com:8088/ ").unwrap(),
+            "https://manager.example.com:8088"
+        );
+        assert!(normalize_manager_base_url("https://user@manager.example.com").is_err());
+        assert!(normalize_manager_base_url("https://manager.example.com/manager").is_err());
     }
 }
