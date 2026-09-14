@@ -1,4 +1,5 @@
 import { getApiBase, getApiToken, isDesktop } from "../platform";
+import { localBrowserApiBase } from "./local-base";
 
 // Desktop builds must use the address published by the sidecar. This also
 // handles development sessions that reuse an already-running packaged server
@@ -14,7 +15,12 @@ async function apiBase(): Promise<string> {
     const pending = configuredBase.trim()
       ? Promise.resolve(configuredBase.trim().replace(/\/+$/, ""))
       : getApiBase().then((base) => base.trim().replace(/\/+$/, ""));
-    const cached = pending.catch((error) => {
+    const cached = pending.then((base) => {
+      if (import.meta.env.DEV && !isDesktop && typeof window !== "undefined") {
+        return localBrowserApiBase(base, window.location.hostname);
+      }
+      return base;
+    }).catch((error) => {
       if (basePromise === cached) basePromise = undefined;
       throw error;
     });
@@ -45,7 +51,7 @@ function csrfToken(): string {
 }
 
 export class APIError extends Error {
-  constructor(public readonly status: number, message: string) {
+  constructor(public readonly status: number, message: string, public readonly path?: string) {
     super(message);
     this.name = "APIError";
   }
@@ -81,7 +87,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     } catch {
       // Keep the plain-text response when the server did not return JSON.
     }
-    throw new APIError(res.status, message);
+    throw new APIError(res.status, message, path);
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
@@ -142,6 +148,12 @@ export interface Quote {
   high: number;
   low: number;
   delayed?: boolean;
+  source?: string;
+  currency?: string;
+  as_of?: number;
+  market_state?: string;
+  week_52_high?: number;
+  week_52_low?: number;
 }
 
 export interface SchwabStatus {
@@ -464,7 +476,8 @@ export interface Candle {
 
 export interface HistoryResponse {
   symbol: string;
-  conid: number;
+  conid?: number;
+  source?: string;
   period: string;
   bar: string;
   candles: Candle[];
@@ -525,10 +538,11 @@ export const api = {
         `/api/v1/quotes/symbols?symbols=${encodeURIComponent(symbols.join(","))}`
       ),
     bySymbol: (symbol: string) =>
-      request<Quote>(`/api/v1/quotes/${symbol}`),
-    history: (symbol: string, period = "1m", bar = "") =>
+      request<Quote>(`/api/v1/quotes/${encodeURIComponent(symbol)}`),
+    history: (symbol: string, period = "1m", bar = "", options: { refresh?: boolean; signal?: AbortSignal } = {}) =>
       request<HistoryResponse>(
-        `/api/v1/quotes/${encodeURIComponent(symbol)}/history?period=${period}${bar ? `&bar=${bar}` : ""}`
+        `/api/v1/quotes/${encodeURIComponent(symbol)}/history?period=${encodeURIComponent(period)}${bar ? `&bar=${encodeURIComponent(bar)}` : ""}${options.refresh ? "&refresh=1" : ""}`,
+        { signal: options.signal, cache: "no-store" }
       ),
   },
 

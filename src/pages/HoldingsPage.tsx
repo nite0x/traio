@@ -6,7 +6,7 @@ import type { BrokerId } from "../domain/portfolio";
 import { fmt } from "../utils/fmt";
 import {
   BrokerBadge, DataTable, EmptyState, ErrorState, FieldControl, LoadingState, MetricItem,
-  Money, PageHeader, Percentage, PerformanceCell, SectionHeading, SummaryStrip,
+  Money, PageHeader, Percentage, PerformanceCell, QuoteSource, SectionHeading, SummaryStrip,
 } from "../components/design-system";
 import "./v2-pages.css";
 
@@ -59,6 +59,8 @@ export default function HoldingsPage() {
             <FieldControl><select value={sort} onChange={(event) => setSort(event.target.value as SortKey)}><option value="market">市值排序</option><option value="pnl">盈亏排序</option><option value="weight">占比排序</option><option value="symbol">代码排序</option></select></FieldControl>
           </div>
         </div>
+        {portfolio.quotesLoading && <p role="status" className="text-3">正在获取最新行情…</p>}
+        {portfolio.quoteError && <p role="status" className="text-3">行情更新失败，暂时保留已有报价或券商快照。</p>}
         {positions.length ? (
           <DataTable className="holdings-table">
             <colgroup><col style={{ width: "16%" }} /><col style={{ width: "13%" }} /><col style={{ width: "9%" }} /><col style={{ width: "15%" }} /><col style={{ width: "14%" }} /><col style={{ width: "21%" }} /><col style={{ width: "12%" }} /></colgroup>
@@ -68,9 +70,9 @@ export default function HoldingsPage() {
                 <td><div className="symbol-cell"><b>{position.symbol}</b><span>{position.name ?? "名称待数据源补充"}</span></div></td>
                 <td><div className="broker-stack">{position.brokers.map((item) => <BrokerBadge broker={item} key={item} />)}</div></td>
                 <td className="align-right tabular">{fmt.number(position.quantity, 4)}</td>
-                <td className="align-right"><div className="price-stack tabular"><span>成本 {fmt.currency(position.averageCost, position.currency)}</span><b>现价 {fmt.currency(position.currentPrice, position.currency)}</b></div></td>
+                <td className="align-right"><div className="price-stack tabular"><span>成本 {fmt.currency(position.averageCost, position.currency)}</span><b>现价 {fmt.currency(position.currentPrice, position.currency)}</b><QuoteSource quote={position.quote} /></div></td>
                 <td className="align-right tabular"><b><Money value={position.marketValue} currency={position.currency} /></b></td>
-                <td><PerformanceCell performance={position.performance} /></td>
+                <td><PerformanceCell performance={position.performance} currency={position.currency} /></td>
                 <td><div className="weight-cell tabular"><Percentage value={position.portfolioWeight} /><span className="weight-track"><i style={{ width: `${Math.min(position.portfolioWeight * 4, 100)}%` }} /></span></div></td>
               </tr>
             ))}</tbody>

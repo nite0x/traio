@@ -1,6 +1,6 @@
 import type { HTMLAttributes, ReactNode, TableHTMLAttributes } from "react";
 import { AlertCircle, Inbox, LoaderCircle, RefreshCw } from "lucide-react";
-import type { BrokerAllocation, BrokerId, PositionPerformance } from "../domain/portfolio";
+import type { BrokerAllocation, BrokerId, MarketQuoteInfo, PositionPerformance } from "../domain/portfolio";
 import { fmt } from "../utils/fmt";
 import "./design-system.css";
 
@@ -70,20 +70,28 @@ export function Percentage({ value, signed = false }: { value: number | null | u
   return <>{fmt.percentage(value, signed)}</>;
 }
 
-export function PerformanceCell({ performance }: { performance: PositionPerformance }) {
+export function QuoteSource({ quote }: { quote?: MarketQuoteInfo }) {
+  if (!quote) return null;
+  return <span className="text-3" title="Yahoo 常规交易时段报价；当日盈亏按当前持仓数量估算，不含当日交易及费用">
+    Yahoo{quote.delayed ? " · 延迟" : ""}{quote.asOf ? ` · ${fmt.dateTime(new Date(quote.asOf * 1000).toISOString())}` : ""}
+  </span>;
+}
+
+export function PerformanceCell({ performance, currency = "USD" }: { performance: PositionPerformance; currency?: string }) {
   const tone = (value: number | null) => value == null ? "muted" : value >= 0 ? "positive" : "negative";
   return (
     <div className="performance-cell tabular">
       <div className={`performance-cell__line performance-cell__line--${tone(performance.unrealizedAmount)}`}>
         <span>未实现</span>
-        <b><Money value={performance.unrealizedAmount} signed /></b>
+        <b><Money value={performance.unrealizedAmount} currency={currency} signed /></b>
         <span>· <Percentage value={performance.unrealizedPercent} signed /></span>
       </div>
       <div className={`performance-cell__line performance-cell__line--${tone(performance.dayAmount)}`}>
-        <span>今日</span>
-        <b><Money value={performance.dayAmount} signed /></b>
+        <span>{performance.dayQuote ? "今日估算" : "今日"}</span>
+        <b><Money value={performance.dayAmount} currency={currency} signed /></b>
         <span>· <Percentage value={performance.dayPercent} signed /></span>
       </div>
+      <QuoteSource quote={performance.dayQuote} />
     </div>
   );
 }

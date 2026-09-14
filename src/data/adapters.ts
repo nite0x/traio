@@ -59,6 +59,7 @@ function adaptAggregatedPositions(positions: PortfolioAggregatedPosition[]): Agg
 	return positions.map((position) => ({
 		id: position.position_id,
 		instrumentId: position.instrument_id,
+		assetType: position.asset_type,
 		symbol: position.symbol,
 		name: position.name ?? null,
 		brokers: position.brokers.map((broker) => brokerFrom(broker)),

@@ -17,10 +17,6 @@ const LoginPage = lazy(() => import("./pages/LoginPage"));
 const ForbiddenPage = lazy(() => import("./pages/ForbiddenPage"));
 const MembersPage = lazy(() => import("./pages/MembersPage"));
 
-// Legacy capabilities remain reachable, but no longer inflate the overview bundle.
-const WatchPage = lazy(() => import("./pages/WatchPage"));
-const AnalysisPage = lazy(() => import("./pages/AnalysisPage"));
-const TodayPage = lazy(() => import("./pages/TodayPage"));
 const ChartPage = lazy(() => import("./pages/ChartPage"));
 
 const qc = new QueryClient({
@@ -45,9 +41,6 @@ export default function App() {
                   <Route path="brokers" element={<BrokerPage />} />
                   <Route path="transactions" element={<TransactionsPage />} />
                   <Route path="transactions/new" element={<CreateTradePage />} />
-                  <Route path="today" element={<TodayPage />} />
-                  <Route path="watch" element={<WatchPage />} />
-                  <Route path="analysis" element={<AnalysisPage />} />
                   <Route path="chart/:symbol" element={<ChartPage />} />
                   <Route path="forbidden" element={<ForbiddenPage />} />
                   <Route element={<PermissionRoute permission="settings.manage" />}>

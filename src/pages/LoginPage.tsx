@@ -27,6 +27,8 @@ export default function LoginPage() {
     } catch (error) {
       if (error instanceof APIError && error.status === 429) {
         setLoginError("尝试次数过多，请五分钟后再试。");
+      } else if (error instanceof APIError && error.status === 401 && error.path === "/auth/me") {
+        setLoginError("账号密码已验证，但登录会话未能建立。请检查浏览器 Cookie 设置，并确认本地页面与服务使用相同主机名。");
       } else if (error instanceof APIError && error.status === 401) {
         setLoginError("用户名或密码不正确。");
       } else {

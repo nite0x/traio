@@ -151,7 +151,7 @@ export default function SettingsPage() {
   const saveManagerMut = useMutation({
     mutationFn: () => api.brokers.updateProvider(
       "IBKR",
-      { manager_url: managerBaseURL.trim() },
+      { ...ibkrProvider?.config, manager_url: managerBaseURL.trim() },
       managerToken.trim() ? { manager_api_token: managerToken.trim() } : null,
     ),
     onSuccess: (saved) => {
@@ -160,8 +160,10 @@ export default function SettingsPage() {
       );
       void queryClient.invalidateQueries({ queryKey: ["ibkr-manager-health"] });
       void queryClient.invalidateQueries({ queryKey: ["ibkr-manager-gateways"] });
+      void queryClient.invalidateQueries({ queryKey: ["broker-connections"] });
+      void queryClient.invalidateQueries({ queryKey: ["broker-accounts"] });
       setManagerToken("");
-      setToastMsg({ msg: "IBKR Gateway Manager 配置已验证并保存", type: "success" });
+      setToastMsg({ msg: "Manager 配置已保存，全部实例连接与 Token 已同步", type: "success" });
       setTimeout(() => setToastMsg(null), 2500);
     },
     onError: (error) => {
@@ -308,13 +310,13 @@ export default function SettingsPage() {
               autoComplete="off"
               value={managerToken}
               onChange={(event) => setManagerToken(event.target.value)}
-              placeholder={managerTokenConfigured ? "已配置；留空则保持不变" : "Manager api_token（未启用认证可留空）"}
+              placeholder={managerTokenConfigured ? "已配置；留空则保持不变" : "填写 Manager API Token，自动获取实例连接"}
               disabled={providersQuery.isLoading || saveManagerMut.isPending}
             />
-            <span className="settings-field__hint">Token 作为只写 secret 保存在 IBKR broker provider 中，界面不会回显</span>
+            <span className="settings-field__hint">自动获取并保存全部实例的地址和 Token，供连接与同步直接使用；Token 不会回显</span>
           </label>
           <div className="settings-manager-config__action">
-            <span>{managerHealthQuery.data?.status === "ok" ? "Manager 在线" : configuredManagerURL ? "Manager 状态待确认" : "保存时会验证 /healthz 与实例列表"}</span>
+            <span>{managerHealthQuery.data?.status === "ok" ? "Manager 在线" : configuredManagerURL ? "Manager 状态待确认" : "保存后自动导入全部实例连接"}</span>
             <Button
               variant="primary"
               size="sm"
@@ -323,7 +325,7 @@ export default function SettingsPage() {
               disabled={!canSaveManager}
               onClick={() => saveManagerMut.mutate()}
             >
-              保存并验证
+              保存并同步实例
             </Button>
           </div>
         </div>

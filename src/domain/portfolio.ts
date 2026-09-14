@@ -1,10 +1,17 @@
 export type BrokerId = "ibkr" | "schwab" | "alpaca" | "unknown";
 
+export interface MarketQuoteInfo {
+  source: string;
+  asOf?: number;
+  delayed: boolean;
+}
+
 export interface PositionPerformance {
   unrealizedAmount: number | null;
   unrealizedPercent: number | null;
   dayAmount: number | null;
   dayPercent: number | null;
+  dayQuote?: MarketQuoteInfo;
 }
 
 export interface AggregatedPosition {
@@ -21,6 +28,8 @@ export interface AggregatedPosition {
   portfolioWeight: number;
 	currency: string;
 	account?: string | null;
+  assetType?: string;
+  quote?: MarketQuoteInfo;
 }
 
 export interface BrokerAllocation {

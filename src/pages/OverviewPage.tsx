@@ -45,6 +45,8 @@ export default function OverviewPage() {
           meta={`按持仓市值排序 · ${positions.length} 只标的`}
           action={<button className="section-link" onClick={() => navigate("/holdings")}>查看全部持仓 <ArrowRight size={14} /></button>}
         />
+        {portfolio.quotesLoading && <p role="status" className="text-3">正在获取最新行情…</p>}
+        {portfolio.quoteError && <p role="status" className="text-3">行情更新失败，暂时保留已有报价或券商快照。</p>}
         {positions.length ? (
           <DataTable className="overview-table">
             <colgroup><col style={{ width: "24%" }} /><col style={{ width: "16%" }} /><col style={{ width: "18%" }} /><col style={{ width: "27%" }} /><col style={{ width: "15%" }} /></colgroup>
@@ -55,7 +57,7 @@ export default function OverviewPage() {
                   <td><div className="symbol-cell"><b>{position.symbol}</b><span>{position.name ?? "名称待数据源补充"}</span></div></td>
                   <td><div className="broker-stack">{position.brokers.map((broker) => <BrokerBadge key={broker} broker={broker} />)}</div></td>
                   <td className="align-right tabular"><b><Money value={position.marketValue} /></b></td>
-                  <td><PerformanceCell performance={position.performance} /></td>
+                  <td><PerformanceCell performance={position.performance} currency={position.currency} /></td>
                   <td><div className="weight-cell tabular"><Percentage value={position.portfolioWeight} /><span className="weight-track"><i style={{ width: `${Math.min(position.portfolioWeight * 4, 100)}%` }} /></span></div></td>
                 </tr>
               ))}

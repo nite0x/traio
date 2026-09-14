@@ -1,8 +1,8 @@
 {
-  "name": "traio-desktop",
+  "name": "traio-web",
   "private": true,
   "version": "0.1.0",
-  "description": "Traio desktop client built with Tauri, React, and TypeScript",
+  "description": "Traio web frontend built with React and TypeScript, with Tauri desktop support",
   "type": "module",
   "scripts": {
     "dev": "vite",

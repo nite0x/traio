@@ -4032,7 +4032,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "traio-desktop"
+name = "traio-web"
 version = "0.1.0"
 dependencies = [
  "serde",

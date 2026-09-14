@@ -1,13 +1,26 @@
 /* ── ChartPage layout ──────────────────────────────────────────────────────── */
 
-.chart-page {
+/* Percentage heights need a definite height on the padded page wrapper. */
+.content__inner:has(> .chart-page) {
+  height: 100%;
+}
+
+.page.chart-page {
   display: flex;
   flex-direction: column;
   height: 100%;
+  min-height: 560px;
+  gap: 16px;
   overflow: hidden;
 }
 
 /* Header tweaks */
+.chart-page > .page-header {
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
 .chart-header-symbol {
   display: flex;
   align-items: baseline;
@@ -34,6 +47,7 @@
 .chart-header-right {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -48,10 +62,12 @@
   background: var(--surface);
   border-radius: var(--r);
   overflow: hidden;
-  margin-bottom: 10px;
 }
 
-.chart-pane {
+.chart-pane,
+.chart-body > .tradingview-widget-container {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
 }

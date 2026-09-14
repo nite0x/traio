@@ -11,20 +11,22 @@ interface QuoteMessage {
 function mergeQuote(quotes: Quote[] | undefined, update: Quote): Quote[] | undefined {
   if (!quotes) return quotes;
   const index = quotes.findIndex((quote) => quote.symbol === update.symbol);
-  if (index < 0) return quotes;
+  if (index < 0 || quotes[index].source === "yahoo") return quotes;
   const next = [...quotes];
   next[index] = { ...next[index], ...update };
   return next;
 }
 
-export function useLiveQuotes(symbols: string[]) {
+// Yahoo symbol quotes are refreshed by the page's query interval. Streaming is
+// opt-in for callers that explicitly request source=broker.
+export function useLiveQuotes(symbols: string[], source: "yahoo" | "broker" = "yahoo") {
   const queryClient = useQueryClient();
   const key = [...new Set(symbols.map((symbol) => symbol.trim().toUpperCase()).filter(Boolean))]
     .sort()
     .join(",");
 
   useEffect(() => {
-    if (!key || isDemoMode) return;
+    if (!key || isDemoMode || source !== "broker") return;
     let socket: WebSocket | null = null;
     let retry: ReturnType<typeof setTimeout> | null = null;
     let closed = false;
@@ -49,7 +51,7 @@ export function useLiveQuotes(symbols: string[]) {
         queryClient.setQueriesData<Quote[]>({ queryKey: ["quotes-symbols"] }, (old) =>
           mergeQuote(old, quote)
         );
-        queryClient.setQueryData<Quote>(["quote-symbol", quote.symbol], (old) => ({
+        queryClient.setQueryData<Quote>(["quote-symbol", quote.symbol], (old) => old?.source === "yahoo" ? old : ({
           ...old,
           ...quote,
         }));
@@ -65,5 +67,5 @@ export function useLiveQuotes(symbols: string[]) {
       if (retry) clearTimeout(retry);
       socket?.close();
     };
-  }, [key, queryClient]);
+  }, [key, queryClient, source]);
 }

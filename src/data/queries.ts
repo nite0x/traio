@@ -1,11 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { api } from "../api/client";
 import { isDemoMode } from "../platform";
 import { adaptBrokerAccounts, adaptCash, adaptOrders, adaptPortfolio } from "./adapters";
 import { demoBrokerAccounts, demoCash, demoPortfolio, demoTransactions } from "./fixtures";
+import { applyPortfolioQuotes, fetchPortfolioQuotes, portfolioQuoteSymbols } from "./portfolio-quotes";
 
 export function usePortfolioSnapshot() {
-  return useQuery({
+  const portfolio = useQuery({
     queryKey: ["portfolio-snapshot", isDemoMode ? "demo" : "api"],
     queryFn: async () => {
       if (isDemoMode) return demoPortfolio;
@@ -18,6 +20,24 @@ export function usePortfolioSnapshot() {
     },
     refetchInterval: isDemoMode ? false : 30_000,
   });
+  const symbols = portfolioQuoteSymbols(portfolio.data?.positions ?? []);
+  const quotes = useQuery({
+    queryKey: ["quotes-symbols", symbols.join(",")],
+    queryFn: () => fetchPortfolioQuotes(symbols, api.quotes.bySymbols),
+    enabled: !isDemoMode && symbols.length > 0,
+    staleTime: 2_000,
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: "always",
+    refetchOnReconnect: "always",
+  });
+  const data = useMemo(() => portfolio.data && !isDemoMode && quotes.data
+    ? applyPortfolioQuotes(portfolio.data, quotes.data) : portfolio.data, [portfolio.data, quotes.data]);
+  return {
+    ...portfolio,
+    data,
+    quoteError: quotes.isError ? quotes.error : null,
+    quotesLoading: quotes.isLoading && symbols.length > 0 && !isDemoMode,
+  };
 }
 
 export function useCashSnapshot() {

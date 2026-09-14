@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    traio_desktop_lib::run()
+    traio_web_lib::run()
 }

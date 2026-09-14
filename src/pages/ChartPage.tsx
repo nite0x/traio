@@ -248,9 +248,10 @@ export default function ChartPage() {
   const { symbol } = useParams<{ symbol: string }>();
   useLiveQuotes(symbol ? [symbol] : []);
   const navigate = useNavigate();
-  const [mode, setMode] = useState<"ibkr" | "tv">("ibkr");
+  const [mode, setMode] = useState<"yahoo" | "tv">("yahoo");
   const [periodIdx, setPeriodIdx] = useState(2); // default 1M
   const { period, bar } = PERIODS[periodIdx];
+  const forceHistoryRefresh = useRef(false);
 
   const {
     data: history,
@@ -260,10 +261,22 @@ export default function ChartPage() {
     isFetching,
   } = useQuery({
     queryKey: ["history", symbol, period, bar],
-    queryFn: () => isDemoMode ? Promise.resolve(demoHistory(symbol!)) : api.quotes.history(symbol!, period, bar),
+    queryFn: ({ signal }) => {
+      const refresh = forceHistoryRefresh.current;
+      forceHistoryRefresh.current = false;
+      return isDemoMode ? Promise.resolve(demoHistory(symbol!)) : api.quotes.history(symbol!, period, bar, { refresh, signal });
+    },
     enabled: !!symbol,
-    staleTime: 60_000,
+    staleTime: 30_000,
+    refetchInterval: isDemoMode || mode !== "yahoo" ? false : 30_000,
+    refetchOnWindowFocus: "always",
+    refetchOnReconnect: "always",
   });
+
+  const refreshHistory = () => {
+    forceHistoryRefresh.current = true;
+    void refetch();
+  };
 
   const { data: quote } = useQuery({
     queryKey: ["quote-symbol", symbol],
@@ -305,14 +318,14 @@ export default function ChartPage() {
                   {fmt.price(quote.last)}
                 </span>
                 <span className={`chart-header-symbol__change mono ${pctUp ? "up" : "down"}`}>
-                  {pctUp ? "+" : ""}{fmt.pct(quote.change_pct)}
+                  {fmt.pct(quote.change_pct)}
                 </span>
               </>
             )}
           </div>
         </div>
         <div className="page-header__right chart-header-right">
-          {mode === "ibkr" && (
+          {mode === "yahoo" && (
             <>
               <Segmented
                 items={periodItems}
@@ -323,19 +336,20 @@ export default function ChartPage() {
                 variant="ghost"
                 size="sm"
                 icon={<RefreshCw size={14} className={isFetching ? "spin" : ""} />}
-                onClick={() => refetch()}
-                title="刷新"
+                onClick={refreshHistory}
+                disabled={isFetching}
+                title="获取最新 K 线"
               />
             </>
           )}
           <div className="chart-mode-tabs">
             <button
-              className={`chart-mode-tab${mode === "ibkr" ? " chart-mode-tab--active" : ""}`}
-              onClick={() => setMode("ibkr")}
-              title="IBKR 数据"
+              className={`chart-mode-tab${mode === "yahoo" ? " chart-mode-tab--active" : ""}`}
+              onClick={() => setMode("yahoo")}
+              title="Yahoo Finance 数据"
             >
               <BarChart2 size={13} />
-              IBKR
+              {isDemoMode ? "演示" : "Yahoo"}
             </button>
             <button
               className={`chart-mode-tab${mode === "tv" ? " chart-mode-tab--active" : ""}`}
@@ -359,18 +373,13 @@ export default function ChartPage() {
             {isError && (
               <div className="chart-error">
                 <span>获取 K 线数据失败</span>
-                <Button variant="default" size="sm" onClick={() => refetch()}>重试</Button>
+                <Button variant="default" size="sm" onClick={refreshHistory} disabled={isFetching}>重试</Button>
               </div>
             )}
             {!isLoading && !isError && candles.length === 0 && !isFetching && (
-              <div className="chart-empty">暂无数据（需要 IBKR Gateway 连接）</div>
+              <div className="chart-empty">暂无 K 线数据</div>
             )}
             {candles.length > 0 && <ChartPane key={`${symbol}-${period}-${bar}`} candles={candles} position={position} />}
-            {isFetching && candles.length > 0 && (
-              <div className="chart-fetching-overlay">
-                <div className="spinner" />
-              </div>
-            )}
           </>
         )}
       </div>

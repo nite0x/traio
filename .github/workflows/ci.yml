@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          path: traio-desktop
+          path: traio-web
       - uses: actions/checkout@v5
         with:
           repository: nite0x/traio
@@ -30,7 +30,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: traio-desktop/package-lock.json
+          cache-dependency-path: traio-web/package-lock.json
       - uses: actions/setup-go@v6
         with:
           go-version-file: traio/go.mod
@@ -41,9 +41,9 @@ jobs:
           rustup update stable
           rustup default stable
       - run: npm ci
-        working-directory: traio-desktop
+        working-directory: traio-web
       - run: make check TRAIO_BACKEND_DIR=../traio
-        working-directory: traio-desktop
+        working-directory: traio-web
 
   security:
     runs-on: ubuntu-latest
