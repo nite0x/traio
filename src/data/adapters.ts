@@ -1,5 +1,5 @@
 import type { AlpacaStatus, BrokerConnection, BrokerOrder, BrokerSyncStatus, IBKRManagerGateway, PortfolioAggregatedPosition, PortfolioCashResponse, PortfolioOverviewResponse, SchwabStatus } from "../api/client";
-import type { AggregatedPosition, BrokerAccount, BrokerAllocation, BrokerId, CashSnapshot, PortfolioCashBalance, PortfolioSnapshot, TransactionRecord, TransactionStatus } from "../domain/portfolio";
+import type { AggregatedPosition, BrokerAccount, BrokerAllocation, BrokerId, CashSnapshot, PortfolioCashBalance, PortfolioSnapshot, PositionLeg, TransactionRecord, TransactionStatus } from "../domain/portfolio";
 
 const brokerMeta: Record<BrokerId, { label: string; account: string }> = {
   ibkr: { label: "Interactive Brokers", account: "IBKR Pro" },
@@ -55,11 +55,42 @@ export function adaptOrders(entries: Array<{ connectionId: number; provider: str
 const addMoney = (values: Array<number | null | undefined>) =>
   values.reduce<number>((sum, value) => sum + Math.round((value ?? 0) * 100), 0) / 100;
 
+function adaptPositionLeg(leg: PortfolioAggregatedPosition["legs"][number]): PositionLeg {
+	const costBasis = leg.quantity * leg.avg_cost;
+	return {
+		broker: brokerFrom(leg.broker),
+		account: leg.account,
+		brokerAccountId: leg.broker_account_id,
+		connectionId: leg.connection_id,
+		instrumentId: leg.instrument_id,
+		externalId: leg.external_id,
+		symbol: leg.symbol,
+		name: leg.name ?? null,
+		assetType: leg.asset_type,
+		market: leg.market,
+		exchange: leg.exchange,
+		currency: leg.currency,
+		quantity: leg.quantity,
+		averageCost: Number.isFinite(leg.avg_cost) ? leg.avg_cost : null,
+		currentPrice: Number.isFinite(leg.market_price) ? leg.market_price : null,
+		marketValue: leg.market_value,
+		performance: {
+			unrealizedAmount: leg.unrealized_pnl,
+			unrealizedPercent: costBasis === 0 ? null : leg.unrealized_pnl / Math.abs(costBasis) * 100,
+			dayAmount: leg.daily_pnl ?? null,
+			dayPercent: leg.daily_pnl_pct ?? null,
+		},
+		syncedAt: leg.synced_at,
+	};
+}
+
 function adaptAggregatedPositions(positions: PortfolioAggregatedPosition[]): AggregatedPosition[] {
 	return positions.map((position) => ({
 		id: position.position_id,
 		instrumentId: position.instrument_id,
+		instrumentIds: position.instrument_ids ?? [position.instrument_id],
 		assetType: position.asset_type,
+		market: position.market,
 		symbol: position.symbol,
 		name: position.name ?? null,
 		brokers: position.brokers.map((broker) => brokerFrom(broker)),
@@ -76,6 +107,7 @@ function adaptAggregatedPositions(positions: PortfolioAggregatedPosition[]): Agg
 		portfolioWeight: position.portfolio_weight,
 		currency: position.currency,
 		account: position.legs.length === 1 ? position.legs[0].account : null,
+		legs: position.legs.map(adaptPositionLeg),
 	}));
 }
 
@@ -222,20 +254,22 @@ export function adaptBrokerAccounts({ schwab, alpaca, ibkrGateways, sync, connec
       .filter((position) => position.brokers.includes(broker))
       .map((position) => position.account) ?? []),
   ].filter((account): account is string => Boolean(account?.trim())))];
-  const maskedAccountIdsFor = (broker: BrokerId) => {
-    const accountIds = accountIdsFor(broker);
-    return accountIds.length ? accountIds.map((account) => `•••• ${account.slice(-4)}`).join(" · ") : null;
-  };
+  const joinedAccountIdsFor = (broker: BrokerId) => accountIdsFor(broker).join(" · ") || null;
+  const maskAccountIds = (value: string | null) => value
+    ? value.split(" · ").map((account) => `•••• ${account.slice(-4)}`).join(" · ")
+    : null;
   const currenciesFor = (broker: BrokerId) => [...new Set(cashFor(broker).map((balance) => balance.currency.toUpperCase()))];
   const accounts: BrokerAccount[] = [];
   if (schwab) {
     const allocation = fromAllocation("schwab");
-    accounts.push({ id: "schwab", broker: "schwab", accountName: "Schwab One", brokerName: brokerMeta.schwab.label, assets: allocation?.amount ?? null, percentage: allocation?.percentage ?? null, availableCash: availableCashFor("schwab"), positionCount: positionCount("schwab"), permission: null, status: schwab.authenticated ? "connected" : "attention", statusLabel: schwab.authenticated ? "正常" : "未认证", syncedAt: latestSync(sync, "schwab"), connectionMethod: "OAuth", accountType: null, maskedAccountId: maskedAccountIdsFor("schwab"), supportedCurrencies: currenciesFor("schwab"), detail: schwab.stream.error ?? null });
+    const accountId = joinedAccountIdsFor("schwab");
+    accounts.push({ id: "schwab", broker: "schwab", accountName: "Schwab One", brokerName: brokerMeta.schwab.label, assets: allocation?.amount ?? null, percentage: allocation?.percentage ?? null, availableCash: availableCashFor("schwab"), positionCount: positionCount("schwab"), permission: null, status: schwab.authenticated ? "connected" : "attention", statusLabel: schwab.authenticated ? "正常" : "未认证", syncedAt: latestSync(sync, "schwab"), connectionMethod: "OAuth", accountType: null, accountId, maskedAccountId: maskAccountIds(accountId), supportedCurrencies: currenciesFor("schwab"), detail: schwab.stream.error ?? null });
   }
   if (alpaca) {
     const allocation = fromAllocation("alpaca");
     const assets = alpaca.equity ?? allocation?.amount ?? null;
-    accounts.push({ id: "alpaca", broker: "alpaca", accountName: "Alpaca API", brokerName: brokerMeta.alpaca.label, assets, percentage: assets != null && net ? assets / net * 100 : allocation?.percentage ?? null, availableCash: null, positionCount: positionCount("alpaca"), permission: null, status: alpaca.configured ? "connected" : "attention", statusLabel: alpaca.configured ? "正常" : "未配置", syncedAt: latestSync(sync, "alpaca"), connectionMethod: "API Key", accountType: null, maskedAccountId: alpaca.account_id ? `•••• ${alpaca.account_id.slice(-4)}` : null, supportedCurrencies: alpaca.currency ? [alpaca.currency] : [], detail: alpaca.error ?? null });
+    const accountId = alpaca.account_id || null;
+    accounts.push({ id: "alpaca", broker: "alpaca", accountName: "Alpaca API", brokerName: brokerMeta.alpaca.label, assets, percentage: assets != null && net ? assets / net * 100 : allocation?.percentage ?? null, availableCash: null, positionCount: positionCount("alpaca"), permission: null, status: alpaca.configured ? "connected" : "attention", statusLabel: alpaca.configured ? "正常" : "未配置", syncedAt: latestSync(sync, "alpaca"), connectionMethod: "API Key", accountType: null, accountId, maskedAccountId: maskAccountIds(accountId), supportedCurrencies: alpaca.currency ? [alpaca.currency] : [], detail: alpaca.error ?? null });
   }
   if (connections == null) return accounts;
 
@@ -248,7 +282,7 @@ export function adaptBrokerAccounts({ schwab, alpaca, ibkrGateways, sync, connec
     const managerGatewayID = typeof connection.config.gateway_id === "string" ? connection.config.gateway_id : "";
     const managerGateway = broker === "ibkr" ? ibkrGateways?.find((gateway) => gateway.id === managerGatewayID) : undefined;
     const managerAuthenticated = enabled && managerGateway?.status.authenticated === true;
-    const identifier = connection.provider_user_id || connection.username || managerGateway?.status.account || template?.maskedAccountId?.replace(/^••••\s*/, "") || "";
+    const identifier = connection.provider_user_id || connection.username || managerGateway?.status.account || template?.accountId || "";
     const method = connectionMethodLabel(connection.auth_type, template?.connectionMethod ?? null);
     const connectionSync = sync.filter((item) => item.connection_id === connection.id);
     const failedSync = connectionSync
@@ -276,7 +310,8 @@ export function adaptBrokerAccounts({ schwab, alpaca, ibkrGateways, sync, connec
       accountType: template?.accountType ?? null,
       environment: connection.environment || null,
       enabled,
-      maskedAccountId: identifier ? `•••• ${identifier.slice(-4)}` : null,
+      accountId: identifier || null,
+      maskedAccountId: maskAccountIds(identifier || null),
       supportedCurrencies: template?.supportedCurrencies ?? [],
       detail: syncError || (managerAuthenticated && !connected ? "Gateway 已认证，正在等待账户与持仓完成首次同步" : template?.detail ?? null),
     } satisfies BrokerAccount];

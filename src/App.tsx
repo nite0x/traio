@@ -40,7 +40,8 @@ export default function App() {
                   <Route path="cash" element={<CashPage />} />
                   <Route path="brokers" element={<BrokerPage />} />
                   <Route path="transactions" element={<TransactionsPage />} />
-                  <Route path="transactions/new" element={<CreateTradePage />} />
+                  <Route path="trade" element={<CreateTradePage />} />
+                  <Route path="transactions/new" element={<Navigate to="/trade" replace />} />
                   <Route path="chart/:symbol" element={<ChartPage />} />
                   <Route path="forbidden" element={<ForbiddenPage />} />
                   <Route element={<PermissionRoute permission="settings.manage" />}>

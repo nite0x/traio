@@ -2,6 +2,7 @@ import { Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { usePortfolioSnapshot } from "../data/queries";
+import { positionsForHoldingsDisplay } from "../data/holding-rows";
 import type { BrokerId } from "../domain/portfolio";
 import { fmt } from "../utils/fmt";
 import {
@@ -15,6 +16,15 @@ const FILTERS: Array<{ id: "all" | BrokerId; label: string }> = [
   { id: "all", label: "全部" }, { id: "ibkr", label: "IBKR" },
   { id: "schwab", label: "Schwab" }, { id: "alpaca", label: "Alpaca" },
 ];
+const MERGE_PREFERENCE_KEY = "traio:holdings:merge-same-instrument";
+
+function initialMergePreference(): boolean {
+	try {
+		return window.localStorage.getItem(MERGE_PREFERENCE_KEY) !== "false";
+	} catch {
+		return true;
+	}
+}
 
 export default function HoldingsPage() {
   const navigate = useNavigate();
@@ -22,10 +32,16 @@ export default function HoldingsPage() {
   const [broker, setBroker] = useState<"all" | BrokerId>("all");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortKey>("market");
+	const [mergeSameInstrument, setMergeSameInstrument] = useState(initialMergePreference);
+
+	const displayPositions = useMemo(
+		() => positionsForHoldingsDisplay(portfolio.data?.positions ?? [], mergeSameInstrument),
+		[mergeSameInstrument, portfolio.data?.positions],
+	);
 
   const positions = useMemo(() => {
     const normalized = query.trim().toLowerCase();
-	const filtered = (portfolio.data?.positions ?? []).filter((position) =>
+		const filtered = displayPositions.filter((position) =>
       (broker === "all" || position.brokers.includes(broker)) &&
       (!normalized || position.symbol.toLowerCase().includes(normalized) || position.name?.toLowerCase().includes(normalized))
     );
@@ -33,18 +49,33 @@ export default function HoldingsPage() {
       : sort === "pnl" ? (b.performance.unrealizedAmount ?? -Infinity) - (a.performance.unrealizedAmount ?? -Infinity)
       : sort === "weight" ? b.portfolioWeight - a.portfolioWeight
       : b.marketValue - a.marketValue);
-	}, [broker, portfolio.data?.positions, query, sort]);
+	}, [broker, displayPositions, query, sort]);
+
+	const toggleMergeSameInstrument = () => {
+		setMergeSameInstrument((current) => {
+			const next = !current;
+			try {
+				window.localStorage.setItem(MERGE_PREFERENCE_KEY, String(next));
+			} catch {
+				// The preference is optional; keep the current session usable when storage is blocked.
+			}
+			return next;
+		});
+	};
 
   if (portfolio.isLoading) return <LoadingState label="正在同步持仓…" />;
   if (portfolio.isError) return <ErrorState error={portfolio.error} onRetry={() => void portfolio.refetch()} />;
   if (!portfolio.data) return <EmptyState title="暂无持仓数据" />;
   const { summary } = portfolio.data;
-  const largest = portfolio.data.positions[0];
+	const largest = displayPositions.reduce<(typeof displayPositions)[number] | undefined>(
+		(current, position) => !current || position.marketValue > current.marketValue ? position : current,
+		undefined,
+	);
   return (
     <div className="page v2-page">
       <PageHeader title="全部持仓" />
       <SummaryStrip>
-        <MetricItem label="持仓市值" value={<Money value={summary.holdingsValue} />} hint={`${portfolio.data.positions.length} 只标的`} />
+        <MetricItem label="持仓市值" value={<Money value={summary.holdingsValue} />} hint={`${displayPositions.length} 只标的`} />
         <MetricItem label="未实现盈亏" value={<Money value={summary.unrealizedPnl} signed />} hint={<Percentage value={summary.unrealizedPnlPercent} signed />} tone={(summary.unrealizedPnl ?? 0) >= 0 ? "positive" : "negative"} />
         <MetricItem label="当日盈亏" value={<Money value={summary.dayPnl} signed />} hint={<Percentage value={summary.dayPnlPercent} signed />} tone={summary.dayPnl == null ? "default" : summary.dayPnl >= 0 ? "positive" : "negative"} />
         <MetricItem label="最大持仓" value={largest?.symbol ?? "—"} hint={largest ? `组合占比 ${fmt.percentage(largest.portfolioWeight)}` : "—"} />
@@ -52,9 +83,13 @@ export default function HoldingsPage() {
 
       <section className="page-section">
         <div className="holdings-toolbar">
-          <SectionHeading title="持仓明细" meta={`${positions.length} / ${portfolio.data.positions.length} 只`} />
+          <SectionHeading title="持仓明细" meta={`${positions.length} / ${displayPositions.length} 只`} />
           <div className="toolbar-controls">
             <div className="filter-tabs" role="group" aria-label="券商筛选">{FILTERS.map((item) => <button key={item.id} className={broker === item.id ? "is-active" : ""} onClick={() => setBroker(item.id)}>{item.label}</button>)}</div>
+			<div className="merge-toggle">
+				<button type="button" role="switch" aria-checked={mergeSameInstrument} aria-label="合并同一标的" className={mergeSameInstrument ? "is-on" : ""} onClick={toggleMergeSameInstrument}><i /></button>
+				<span>合并同一标的</span>
+			</div>
             <FieldControl className="search-control"><Search size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索代码或公司" /></FieldControl>
             <FieldControl><select value={sort} onChange={(event) => setSort(event.target.value as SortKey)}><option value="market">市值排序</option><option value="pnl">盈亏排序</option><option value="weight">占比排序</option><option value="symbol">代码排序</option></select></FieldControl>
           </div>

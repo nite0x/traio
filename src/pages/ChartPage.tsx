@@ -9,6 +9,7 @@ import { demoHistory, demoQuote } from "../data/fixtures";
 import { isDemoMode } from "../platform";
 import { fmt } from "../utils/fmt";
 import { Spinner, Button, Segmented } from "../components/ui";
+import StockTransactionHistory from "./StockTransactionHistory";
 import "./ChartPage.css";
 
 // ── Period config ─────────────────────────────────────────────────────────────
@@ -413,6 +414,7 @@ export default function ChartPage() {
           </div>
         </div>
       )}
+      {symbol && <StockTransactionHistory symbol={symbol} />}
     </div>
   );
 }

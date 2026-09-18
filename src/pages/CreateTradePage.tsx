@@ -1,296 +1,222 @@
-import { useEffect, useMemo, useState } from "react";
-import {
-  CheckCircle2,
-  ChevronDown,
-  CircleHelp,
-  Info,
-  Search,
-  ShieldCheck,
-  X,
-} from "lucide-react";
-import { useBrokerAccounts } from "../data/queries";
+import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Info, Search, ShieldCheck } from "lucide-react";
+import { Link } from "react-router-dom";
+import { APIError, api, type BrokerOrder } from "../api/client";
+import type { OrderPreview, OrderRequest, TradingInstrument } from "../api/trading";
+import { useAuth } from "../auth/AuthContext";
 import { isDemoMode } from "../platform";
-import { fmt } from "../utils/fmt";
 import { PageHeader } from "../components/design-system";
+import { emptyOrderDraft, isIBKRTradingConnection, makeOrderRequest, orderStatusLabel, orderTypeLabels, orderValidation, type OrderDraft } from "../data/order-entry";
+import TradeOrders from "./TradeOrders";
+import TradeQuote from "./TradeQuote";
+import OrderProblemCard from "./OrderProblemCard";
+import { orderProblem, type OrderProblem } from "../data/trade-feedback";
+import "./v2-pages.css";
 import "./CreateTradePage.css";
 
-type TradeSide = "buy" | "sell";
-type OrderType = "market" | "limit" | "stop";
-type QuantityMode = "shares" | "amount";
-
-const INSTRUMENTS = {
-  NVDA: { name: "NVIDIA Corp", price: 178.42, change: 4.2, changePercent: 2.41, holding: 120 },
-  AAPL: { name: "Apple Inc", price: 226.31, change: 1.94, changePercent: 0.86, holding: 80 },
-  MSFT: { name: "Microsoft Corp", price: 520.17, change: -2.48, changePercent: -0.47, holding: 45 },
-} as const;
-
-type InstrumentSymbol = keyof typeof INSTRUMENTS;
-
-function marketTime() {
-  return new Intl.DateTimeFormat("zh-CN", {
-    timeZone: "America/New_York",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  }).format(new Date()).replace(/\//g, "-");
+type Review = { request: OrderRequest; preview: OrderPreview; instrument: TradingInstrument; accountName: string; isPaper?: boolean };
+const recoveryKey = "traio.order-recovery.v1";
+type Recovery = { connectionId: number; accountId: string; clientOrderId: string };
+function loadRecovery(): Recovery | undefined {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(recoveryKey) || "null") as Recovery | null;
+    if (value && Number.isInteger(value.connectionId) && value.connectionId > 0 && typeof value.accountId === "string" && typeof value.clientOrderId === "string") return value;
+  } catch { /* Storage may be disabled. */ }
+  return undefined;
 }
+function saveRecovery(value?: Recovery) {
+  try { if (value) sessionStorage.setItem(recoveryKey, JSON.stringify(value)); else sessionStorage.removeItem(recoveryKey); } catch { /* In-memory duplicate protection still applies. */ }
+}
+const emptyImpact = { current: "", change: "", after: "" };
+const emptyPreview: OrderPreview = { amount: "", commission: "", total: "", equity: emptyImpact, initial_margin: emptyImpact, maintenance_margin: emptyImpact, position: emptyImpact, warnings: [] };
+const errorText = (error: unknown) => error instanceof Error ? error.message : "请求失败，请稍后重试";
 
 export default function CreateTradePage() {
-  const accountsQuery = useBrokerAccounts();
-  const [accountId, setAccountId] = useState("ibkr");
-  const [symbol, setSymbol] = useState<InstrumentSymbol>("NVDA");
-  const [symbolInput, setSymbolInput] = useState("NVDA");
-  const [side, setSide] = useState<TradeSide>("buy");
-  const [orderType, setOrderType] = useState<OrderType>("limit");
-  const [quantityMode, setQuantityMode] = useState<QuantityMode>("shares");
-  const [quantity, setQuantity] = useState("20");
-  const [limitPrice, setLimitPrice] = useState("177.80");
-  const [timeInForce, setTimeInForce] = useState("day");
-  const [advancedOpen, setAdvancedOpen] = useState(false);
-  const [extendedHours, setExtendedHours] = useState(false);
-  const [previewOpen, setPreviewOpen] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
-  const [now, setNow] = useState(marketTime);
-
+  const { can } = useAuth();
+  const canTrade = can("trade.execute") && !isDemoMode;
+  const [recovery] = useState(loadRecovery);
+  const [selectedConnection, setConnection] = useState(recovery?.connectionId ?? 0);
+  const [selectedAccount, setAccount] = useState(recovery?.accountId ?? "");
+  const [search, setSearch] = useState("");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [conid, setConid] = useState(0);
+  const [draft, setDraft] = useState<OrderDraft>(emptyOrderDraft);
+  const [review, setReview] = useState<Review>();
+  const [result, setResult] = useState<BrokerOrder>();
+  const [busy, setBusy] = useState(!!recovery);
+  const [attempted, setAttempted] = useState(!!recovery);
+  const [uncertain, setUncertain] = useState(false);
+  const [error, setError] = useState("");
+  const [errorCode, setErrorCode] = useState<string>();
+  const [revision, setRevision] = useState(0);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const lock = useRef(false);
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(marketTime()), 1_000);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  const accountOptions = useMemo(() => {
-    const connected = (accountsQuery.data ?? []).filter((account) => account.status === "connected");
-    if (!isDemoMode && connected.length) {
-      return connected.map((account) => ({
-        id: account.id,
-        label: `${account.accountName}${account.maskedAccountId ? ` · ${account.maskedAccountId}` : ""}`,
-        availableCash: account.availableCash ?? 84_020,
-        currency: account.supportedCurrencies[0] ?? "USD",
-      }));
-    }
-    return [
-      { id: "ibkr", label: "IBKR Pro · •••• 7421", availableCash: 84_020, currency: "USD" },
-      { id: "schwab", label: "Schwab One · •••• 0836", availableCash: 36_480, currency: "USD" },
-      { id: "alpaca", label: "Alpaca Trading · •••• 2194", availableCash: 18_960, currency: "USD" },
-    ];
-  }, [accountsQuery.data]);
-
-  useEffect(() => {
-    if (!accountOptions.some((account) => account.id === accountId)) setAccountId(accountOptions[0].id);
-  }, [accountId, accountOptions]);
-
-  const instrument = INSTRUMENTS[symbol];
-  const account = accountOptions.find((option) => option.id === accountId) ?? accountOptions[0];
-  const inputValue = Math.max(0, Number(quantity) || 0);
-  const executionPrice = orderType === "market" ? instrument.price : Math.max(0, Number(limitPrice) || 0);
-  const shares = quantityMode === "shares" ? inputValue : executionPrice ? inputValue / executionPrice : 0;
-  const estimatedAmount = shares * executionPrice;
-  const estimatedFee = estimatedAmount > 0 ? 1 : 0;
-  const estimatedTotal = side === "buy" ? estimatedAmount + estimatedFee : Math.max(0, estimatedAmount - estimatedFee);
-  const remainingBuyingPower = side === "buy"
-    ? account.availableCash - estimatedTotal
-    : account.availableCash + estimatedTotal;
-
-  const validationMessage = useMemo(() => {
-    if (shares <= 0) return "请输入有效的交易数量";
-    if (executionPrice <= 0) return "请输入有效的订单价格";
-    if (side === "buy" && estimatedTotal > account.availableCash) return "可用现金不足，请调整订单数量";
-    if (side === "sell" && shares > instrument.holding) return `可卖数量不足，当前持有 ${instrument.holding} 股`;
-    return "";
-  }, [account.availableCash, estimatedTotal, executionPrice, instrument.holding, shares, side]);
-
-  const chooseSymbol = (value: string) => {
-    const next = value.trim().toUpperCase();
-    setSymbolInput(next);
-    if (next in INSTRUMENTS) {
-      setSymbol(next as InstrumentSymbol);
-      const nextPrice = INSTRUMENTS[next as InstrumentSymbol].price;
-      setLimitPrice((nextPrice * 0.9965).toFixed(2));
-      setSubmitted(false);
-    }
+    if (!recovery) return;
+    let active = true;
+    lock.current = true;
+    api.orders.attempt(recovery.connectionId, recovery.accountId, recovery.clientOrderId).then((state) => {
+      if (!active) return;
+      setResult(state.order);
+      setError(state.error || "");
+      setErrorCode(state.code);
+      setUncertain(!!state.error && state.code !== "order_rejected");
+      if (state.order.confirmation) {
+        const request = { ...state.request, connection_id: recovery.connectionId };
+        setReview({ request, preview: emptyPreview, instrument: { conid: Number(request.instrument_id), symbol: request.symbol, name: request.symbol, sec_type: "STK", exchange: "", currency: request.currency }, accountName: request.account_id });
+        setDialogOpen(true);
+      } else if (!state.error) saveRecovery();
+    }).catch((err) => { if (active) { setUncertain(true); setError(errorText(err)); setErrorCode(orderProblem(err, "submit").code); } }).finally(() => { if (active) { lock.current = false; setBusy(false); } });
+    return () => { active = false; };
+  }, [recovery]);
+  const pending = !!result?.confirmation;
+  const pauseReads = busy || pending;
+  const connections = useQuery({ queryKey: ["trading-connections"], queryFn: () => api.brokers.connections("IBKR"), enabled: !isDemoMode, retry: false, refetchOnWindowFocus: false });
+  const options = (connections.data ?? []).filter(isIBKRTradingConnection);
+  const connectionId = options.some((c) => c.id === selectedConnection) ? selectedConnection : options[0]?.id ?? 0;
+  const accounts = useQuery({ queryKey: ["trading-accounts", connectionId], queryFn: () => api.trading.accounts(connectionId), enabled: !!connectionId && !pauseReads, retry: false, refetchOnWindowFocus: false });
+  const account = accounts.data?.find((a) => a.id === selectedAccount) ?? accounts.data?.[0];
+  const searchQuery = useQuery({ queryKey: ["trading-search", connectionId, searchTerm], queryFn: () => api.trading.search(connectionId, searchTerm), enabled: !!connectionId && !!searchTerm && !pauseReads, retry: false, refetchOnWindowFocus: false });
+  const instrumentQuery = useQuery({ queryKey: ["trading-instrument", connectionId, conid], queryFn: () => api.trading.instrument(connectionId, conid), enabled: !!connectionId && !!conid && !pauseReads, retry: false, refetchOnWindowFocus: false });
+  const instrument = conid ? instrumentQuery.data : undefined;
+  const validation = orderValidation(draft, account, instrument);
+  const formLocked = busy || attempted || dialogOpen;
+  const problem: OrderProblem | undefined = error ? { message: error, code: errorCode, phase: attempted ? "submit" : "preview" } : undefined;
+  const canEditProblem = !!problem && !uncertain && (!attempted || ["order_rejected", "invalid_order"].includes(errorCode ?? ""));
+  const editProblem = () => {
+    if (!canEditProblem) return;
+    saveRecovery(); setDialogOpen(false); setAttempted(false); setResult(undefined); setReview(undefined); setError(""); setErrorCode(undefined);
+    requestAnimationFrame(() => document.getElementById("trade-quantity")?.focus());
+  };
+  const edit = (patch: Partial<OrderDraft>) => { setDraft((old) => ({ ...old, ...patch })); setReview(undefined); setError(""); };
+  const reset = () => { saveRecovery(); setDialogOpen(false); setDraft(emptyOrderDraft); setResult(undefined); setReview(undefined); setAttempted(false); setUncertain(false); setError(""); };
+  const preview = async () => {
+    if (lock.current || !canTrade || validation || !account || !instrument || attempted) return;
+    lock.current = true; setBusy(true); setError(""); setResult(undefined);
+    try {
+      const request = makeOrderRequest(connectionId, account, instrument, draft, crypto.randomUUID());
+      const data = await api.orders.preview(request);
+      setReview({ request, preview: data, instrument, accountName: account.name, isPaper: account.is_paper });
+      setDialogOpen(true);
+    } catch (err) { setError(errorText(err)); setErrorCode(orderProblem(err, "preview").code); }
+    finally { lock.current = false; setBusy(false); }
+  };
+  const submit = async (confirmed?: boolean) => {
+    if (!review || lock.current || !canTrade || (attempted && !pending)) return;
+    lock.current = true; setBusy(true); setError(""); setAttempted(true);
+    saveRecovery({ connectionId: review.request.connection_id, accountId: review.request.account_id, clientOrderId: review.request.client_order_id });
+    try {
+      const order = pending && result?.confirmation
+        ? await api.orders.reply(review.request.connection_id, review.request.account_id, result.confirmation.reply_id, confirmed === true)
+        : await api.orders.place(review.request);
+      setResult(order); setUncertain(false);
+      if (!order.confirmation) { saveRecovery(); setDialogOpen(false); setRevision((r) => r + 1); }
+    } catch (err) {
+      setError(errorText(err));
+      setErrorCode(orderProblem(err, "submit").code);
+      const unknown = !(err instanceof APIError) || !["invalid_order", "order_rejected", "duplicate_order"].includes(err.code ?? "");
+      setUncertain(unknown);
+      if (!unknown) saveRecovery();
+      // A failed mutation is never retried automatically; inspect broker state first.
+      if (pending) setResult(undefined);
+      setRevision((r) => r + 1);
+    } finally { lock.current = false; setBusy(false); }
   };
 
-  const clearOrder = () => {
-    setSide("buy");
-    setOrderType("limit");
-    setQuantityMode("shares");
-    setQuantity("20");
-    setLimitPrice((instrument.price * 0.9965).toFixed(2));
-    setTimeInForce("day");
-    setExtendedHours(false);
-    setSubmitted(false);
-  };
+  return <div className="page v2-page create-trade-page">
+    <PageHeader title="下单交易" subtitle="通过 IBKR Gateway 买卖股票与 ETF，管理当前订单" showSync={false} actions={<Link className="button-v2" to="/transactions">查看交易记录</Link>} />
+    {isDemoMode && <p className="order-helper">演示模式不提供券商下单，请连接实际服务后使用。</p>}
+    {!canTrade && !isDemoMode && <p className="order-helper">当前用户没有交易权限，可查看订单。</p>}
+    {connections.isError && <p className="order-error" role="alert">连接读取失败：{connections.error.message}</p>}
+    {connections.isSuccess && !options.length && !isDemoMode && <p className="order-helper">尚无可用的 IBKR Gateway 连接。<Link to="/brokers">前往券商连接</Link>；Flex 报表连接仅用于同步。</p>}
+    {result && !pending && <div className="trade-success" role="status"><ShieldCheck size={18} /><span><b>{orderStatusLabel(result.status)}</b><small>{result.id ? `IBKR 订单号 ${result.id} · ${result.raw_status || "等待券商更新"}` : "订单没有发送到市场"}</small></span></div>}
+    {problem && !dialogOpen && <OrderProblemCard problem={problem} uncertain={uncertain} onEdit={canEditProblem ? editProblem : undefined} />}
+    {attempted && !pending && !busy && (!error || uncertain) && <div className="order-helper"><div>{uncertain ? "提交结果尚不确定。请先刷新下方订单，并在 IBKR 核对订单是否存在，避免重复交易。" : "可在下方跟踪券商订单状态。"}<button className="button-v2" onClick={reset}>{uncertain ? "已在 IBKR 核对，创建另一笔订单" : "创建另一笔订单"}</button></div></div>}
 
-  const quantityCopy = quantityMode === "shares"
-    ? `${fmt.number(shares, shares % 1 ? 4 : 0)} 股`
-    : `${fmt.currency(inputValue)} · 约 ${fmt.number(shares, 4)} 股`;
-
-  return (
-    <div className="page v2-page create-trade-page">
-      <PageHeader
-        title="创建交易"
-        subtitle="下单到已连接的券商账户"
-        showSync={false}
-        actions={<span className="market-clock">{now} · 美东时间</span>}
-      />
-
-      {submitted && (
-        <div className="trade-success" role="status">
-          <CheckCircle2 size={18} />
-          <span><b>演示订单已创建</b><small>订单尚未发送到券商，你可以继续调整或创建另一笔交易。</small></span>
-          <button onClick={() => setSubmitted(false)} aria-label="关闭提示"><X size={15} /></button>
-        </div>
-      )}
-
-      <section className="instrument-search" aria-label="交易标的">
-        <Search size={25} />
-        <div className="instrument-search__identity">
-          <label htmlFor="trade-symbol">交易标的</label>
-          <input
-            id="trade-symbol"
-            list="trade-symbol-options"
-            value={symbolInput}
-            onChange={(event) => chooseSymbol(event.target.value)}
-            onBlur={() => setSymbolInput(symbol)}
-            aria-label="搜索股票代码"
-          />
-          <datalist id="trade-symbol-options">
-            {Object.entries(INSTRUMENTS).map(([ticker, item]) => <option value={ticker} key={ticker}>{item.name}</option>)}
-          </datalist>
-          <span>{instrument.name}</span>
-          <em>纳斯达克</em>
-        </div>
-        <div className="instrument-search__quote tabular">
-          <strong>{fmt.currency(instrument.price)}</strong>
-          <span className={instrument.change >= 0 ? "positive" : "negative"}>
-            {fmt.currency(instrument.change, "USD", { signed: true })} · {fmt.percentage(instrument.changePercent, true)}
-          </span>
-        </div>
-        <div className="market-status"><i />纳斯达克 · 交易中</div>
-      </section>
-
+    <fieldset className="trade-entry-fields" disabled={formLocked}>
       <section className="trade-workspace">
         <div className="trade-column trade-account-column">
           <h2><span>1.</span> 账户</h2>
-          <label className="trade-select-label" htmlFor="trade-account">券商账户</label>
-          <div className="trade-select">
-            <select id="trade-account" value={accountId} onChange={(event) => { setAccountId(event.target.value); setSubmitted(false); }}>
-              {accountOptions.map((option) => <option value={option.id} key={option.id}>{option.label}</option>)}
-            </select>
-            <ChevronDown size={16} />
-          </div>
+          <div className="trade-form-row"><label htmlFor="trade-connection">IBKR 连接</label><div className="trade-select"><select id="trade-connection" value={connectionId} onChange={(e) => { setConnection(Number(e.target.value)); setAccount(""); setConid(0); setSearch(""); setSearchTerm(""); reset(); }}>
+            {!options.length && <option value={0}>暂无 Gateway 连接</option>}{options.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select></div></div>
+          <div className="trade-form-row"><label htmlFor="trade-account">券商账户</label><div className="trade-select"><select id="trade-account" value={account?.id ?? ""} onChange={(e) => { setAccount(e.target.value); setReview(undefined); }}>
+            {!accounts.data?.length && <option value="">{accounts.isFetching ? "正在读取交易账户…" : "暂无可交易账户"}</option>}{accounts.data?.map((a) => <option key={a.id} value={a.id}>{a.name} · {a.id}</option>)}
+          </select></div></div>
+          {accounts.isError && <p className="order-error" role="alert">{accounts.error.message}</p>}
+          <button type="button" className="button-v2" disabled={accounts.isFetching || !connectionId} onClick={() => void accounts.refetch()}>刷新账户</button>
           <dl className="account-facts">
-            <div><dt>可用现金</dt><dd className="tabular">{fmt.currency(account.availableCash)}</dd></div>
-            <div><dt>今日可用保证金</dt><dd className="tabular">$120,380.00</dd></div>
-            <div><dt>账户货币</dt><dd>{account.currency} 美元</dd></div>
+            <div><dt>交易环境</dt><dd>{account?.is_paper === true ? "模拟交易 · Paper" : account?.is_paper === false ? "实盘交易 · Live" : "请在 IBKR 确认账户环境"}</dd></div>
+            <div><dt>股票数量</dt><dd>{account?.supports_fractions ? "支持碎股，具体以合约规则为准" : "整数股"}</dd></div>
+            <div><dt>费用与资金影响</dt><dd>预览时由 IBKR 返回</dd></div>
           </dl>
         </div>
-
-        <form className="trade-column trade-order-column" onSubmit={(event) => { event.preventDefault(); if (!validationMessage) setPreviewOpen(true); }}>
+        <div className="trade-column trade-order-column">
           <h2><span>2.</span> 订单设置</h2>
-
-          <div className="trade-segment trade-side-control" aria-label="买卖方向">
-            <button type="button" className={side === "buy" ? "is-active is-buy" : ""} onClick={() => { setSide("buy"); setSubmitted(false); }}>买入</button>
-            <button type="button" className={side === "sell" ? "is-active is-sell" : ""} onClick={() => { setSide("sell"); setSubmitted(false); }}>卖出</button>
-          </div>
-
-          <div className="trade-segment trade-type-control" aria-label="订单类型">
-            {([
-              ["market", "市价"],
-              ["limit", "限价"],
-              ["stop", "止损"],
-            ] as const).map(([value, label]) => (
-              <button type="button" key={value} className={orderType === value ? "is-active" : ""} onClick={() => { setOrderType(value); setSubmitted(false); }}>{label}</button>
-            ))}
-          </div>
-
-          <div className="order-helper"><Info size={16} />{orderType === "market" ? "市价单会按当前市场可得价格尽快成交，实际成交价可能不同。" : orderType === "limit" ? "限价单以指定或更优的价格成交，仅在市场价格达到条件时执行。" : "止损单在触发价格到达后转为市价单，实际成交价可能不同。"}</div>
-
-          <div className="trade-form-row">
-            <label htmlFor="trade-quantity">{quantityMode === "shares" ? "数量" : "下单金额"}</label>
-            <div className="quantity-field-row">
-              <div className="trade-number-field">
-                <input id="trade-quantity" type="number" min="0" step={quantityMode === "shares" ? "1" : "0.01"} value={quantity} onChange={(event) => { setQuantity(event.target.value); setSubmitted(false); }} />
-                <span>{quantityMode === "shares" ? "股" : "USD"}</span>
-              </div>
-              <div className="unit-toggle" aria-label="数量单位">
-                <button type="button" className={quantityMode === "shares" ? "is-active" : ""} onClick={() => { setQuantityMode("shares"); setQuantity(Math.max(1, Math.round(shares)).toString()); }}>股</button>
-                <button type="button" className={quantityMode === "amount" ? "is-active" : ""} onClick={() => { setQuantityMode("amount"); setQuantity(estimatedAmount.toFixed(2)); }}>金额</button>
-              </div>
-            </div>
-          </div>
-
-          <div className="trade-form-row">
-            <label htmlFor="trade-price">{orderType === "stop" ? "触发价格（USD）" : "限价（USD）"}</label>
-            <div className={`trade-number-field${orderType === "market" ? " is-disabled" : ""}`}>
-              <span>$</span>
-              <input id="trade-price" type="number" min="0" step="0.01" disabled={orderType === "market"} value={orderType === "market" ? instrument.price.toFixed(2) : limitPrice} onChange={(event) => { setLimitPrice(event.target.value); setSubmitted(false); }} />
-              {orderType === "market" && <small>参考价</small>}
-            </div>
-          </div>
-
-          <div className="trade-form-row">
-            <label htmlFor="time-in-force">时间有效期</label>
-            <div className="trade-select">
-              <select id="time-in-force" value={timeInForce} onChange={(event) => setTimeInForce(event.target.value)}>
-                <option value="day">当日有效</option>
-                <option value="gtc">撤销前有效</option>
-                <option value="ioc">立即成交或取消</option>
-              </select>
-              <ChevronDown size={16} />
-            </div>
-          </div>
-
-          <div className="advanced-order-options">
-            <button type="button" onClick={() => setAdvancedOpen((open) => !open)} aria-expanded={advancedOpen}>高级选项 <ChevronDown size={14} className={advancedOpen ? "is-open" : ""} /></button>
-            {advancedOpen && <label><input type="checkbox" checked={extendedHours} onChange={(event) => setExtendedHours(event.target.checked)} />允许盘前盘后成交</label>}
-          </div>
-        </form>
-
+          <form className="trade-contract-search" onSubmit={(e) => { e.preventDefault(); setSearchTerm(search.trim()); setConid(0); }}>
+            <label htmlFor="trade-symbol">股票 / ETF 代码</label><div><input id="trade-symbol" value={search} placeholder="例如 AAPL" onChange={(e) => { setSearch(e.target.value); setConid(0); setSearchTerm(""); }} /><button className="button-v2" disabled={!connectionId || !search.trim()}><Search size={16} />搜索</button></div>
+          </form>
+          {searchQuery.isFetching && <p>正在搜索 IBKR 合约…</p>}
+          {searchQuery.isError && <p role="alert" className="order-error">{searchQuery.error.message}</p>}
+          {!!searchTerm && searchQuery.isSuccess && !searchQuery.data.length && <p className="order-helper">未找到股票或 ETF，请使用完整代码重新搜索。</p>}
+          {!!searchTerm && !instrument && <div className="trade-contract-results">{searchQuery.data?.map((item) => <button type="button" key={item.conid} onClick={() => { if (conid === item.conid) void instrumentQuery.refetch(); else setConid(item.conid); }}><b>{item.symbol}</b> {item.name}<small>{item.exchange || "交易所待确认"} · Conid {item.conid}</small></button>)}</div>}
+          {instrumentQuery.isFetching && !!conid && <p>正在确认合约…</p>}
+          {instrumentQuery.isError && !!conid && <p role="alert" className="order-error">{instrumentQuery.error.message}</p>}
+          {instrument && <div className="trade-selected-contract"><strong>{instrument.symbol}</strong><span>{instrument.name}</span><small>{instrument.exchange} · {instrument.currency} · Conid {instrument.conid}</small></div>}
+          {instrument && <TradeQuote connectionId={connectionId} instrument={instrument} paused={pauseReads} />}
+          <div className="trade-segment trade-side-control" aria-label="买卖方向">{(["buy", "sell"] as const).map((side) => <button type="button" key={side} aria-pressed={draft.side === side} className={draft.side === side ? `is-active is-${side}` : ""} onClick={() => edit({ side })}>{side === "buy" ? "买入" : "卖出"}</button>)}</div>
+          <div className="trade-form-row"><label htmlFor="trade-type">订单类型</label><div className="trade-select"><select id="trade-type" value={draft.orderType} onChange={(e) => edit({ orderType: e.target.value as OrderDraft["orderType"], timeInForce: "day", extendedHours: false })}>{Object.entries(orderTypeLabels).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></div></div>
+          <div className="order-helper"><Info size={16} />{draft.orderType === "market" ? "市价单按市场可得价格执行，成交价可能变化。" : draft.orderType === "limit" ? "限价单以指定或更优价格执行。" : "止损单达到触发价后激活，触发价不代表成交价。"}</div>
+          <div className="trade-form-row"><label htmlFor="trade-quantity">数量（股）</label><div className="trade-number-field"><input id="trade-quantity" type="number" min="0" step={account?.supports_fractions ? "any" : "1"} value={draft.quantity} onChange={(e) => edit({ quantity: e.target.value })} /></div></div>
+          {["limit", "stop_limit"].includes(draft.orderType) && <div className="trade-form-row"><label htmlFor="trade-price">限价（{instrument?.currency || "合约币种"}）</label><div className="trade-number-field"><input id="trade-price" type="number" min="0" step="any" value={draft.limitPrice} onChange={(e) => edit({ limitPrice: e.target.value })} /></div></div>}
+          {["stop", "stop_limit"].includes(draft.orderType) && <div className="trade-form-row"><label htmlFor="trade-stop-price">触发价（{instrument?.currency || "合约币种"}）</label><div className="trade-number-field"><input id="trade-stop-price" type="number" min="0" step="any" value={draft.stopPrice} onChange={(e) => edit({ stopPrice: e.target.value })} /></div></div>}
+          <div className="trade-form-row"><label htmlFor="time-in-force">有效期</label><div className="trade-select"><select id="time-in-force" value={draft.timeInForce} onChange={(e) => edit({ timeInForce: e.target.value as OrderDraft["timeInForce"] })}><option value="day">当日有效 · DAY</option><option value="gtc">撤销前有效 · GTC</option>{draft.orderType === "limit" && <option value="ioc">立即成交或取消 · IOC</option>}</select></div></div>
+          {draft.orderType === "limit" && <label className="trade-extended"><input type="checkbox" checked={draft.extendedHours} onChange={(e) => edit({ extendedHours: e.target.checked })} />允许盘前盘后成交（以合约规则为准）</label>}
+        </div>
         <aside className="trade-column trade-impact-column">
           <h2><span>3.</span> 订单影响</h2>
-          <dl className="impact-list">
-            <div><dt>数量</dt><dd className="tabular">{quantityCopy}</dd></div>
-            <div><dt>{orderType === "market" ? "参考价" : orderType === "stop" ? "触发价" : "限价"}</dt><dd className="tabular">{fmt.currency(executionPrice)}</dd></div>
-            <div className="impact-divider"><dt>估算金额</dt><dd className="tabular">{fmt.currency(estimatedAmount)}</dd></div>
-            <div><dt>预计费用 <CircleHelp size={14} /></dt><dd className="tabular">{fmt.currency(estimatedFee)}</dd></div>
-            <div className="impact-total"><dt>预计总额</dt><dd className="tabular">{fmt.currency(estimatedTotal)}</dd></div>
-            <div className="impact-balance"><dt>下单后剩余购买力</dt><dd className={`tabular${remainingBuyingPower < 0 ? " negative" : ""}`}>{fmt.currency(remainingBuyingPower)}</dd></div>
-          </dl>
-          <p className="impact-note">估算值基于当前市场数据，实际成交可能不同。</p>
-          {validationMessage && <p className="order-error" role="alert">{validationMessage}</p>}
-          <button type="submit" className={`preview-order-button preview-order-button--${side}`} disabled={Boolean(validationMessage)} onClick={() => { if (!validationMessage) setPreviewOpen(true); }}>
-            预览{side === "buy" ? "买入" : "卖出"}订单
-          </button>
-          <button type="button" className="clear-order-button" onClick={clearOrder}>清空</button>
+          <dl className="impact-list"><div><dt>合约币种</dt><dd>{instrument?.currency || "—"}</dd></div><div><dt>数量</dt><dd>{draft.quantity || "—"} 股</dd></div><div><dt>费用、保证金与持仓变化</dt><dd>等待 IBKR 预览</dd></div></dl>
+          <p className="impact-note">预览将读取券商估算，不会提交订单。请在下一步核对账户、价格和风险提示。</p>
+          {validation && <p className="order-error">{validation}</p>}
+          <button type="button" className={`preview-order-button preview-order-button--${draft.side}`} disabled={!canTrade || !!validation || formLocked} onClick={() => void preview()}>{busy ? "正在读取 IBKR 预览…" : `预览${draft.side === "buy" ? "买入" : "卖出"}订单`}</button>
+          <button type="button" className="clear-order-button" onClick={reset}>清空订单</button>
         </aside>
       </section>
+    </fieldset>
+    {!!connectionId && !!account && <TradeOrders key={`${connectionId}:${account.id}`} connectionId={connectionId} accountId={account.id} canTrade={canTrade} paused={pauseReads} revision={revision} />}
+    <footer className="trade-page-footer"><ShieldCheck size={15} />订单由所选 IBKR 账户执行。预览费用为估算值，订单最终状态以券商为准。</footer>
+    {dialogOpen && review && <OrderReview review={review} result={result} busy={busy} attempted={attempted} problem={problem} uncertain={uncertain} onEdit={canEditProblem ? editProblem : undefined} onClose={() => setDialogOpen(false)} onSubmit={(confirmed) => void submit(confirmed)} />}
+  </div>;
+}
 
-      <footer className="trade-page-footer">
-        <ShieldCheck size={15} />市场有风险，投资需谨慎。订单提交后将发送至所选券商执行，最终受券商规则与市场情况影响。
-      </footer>
-
-      {previewOpen && (
-        <div className="order-preview-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setPreviewOpen(false); }}>
-          <section className="order-preview-dialog" role="dialog" aria-modal="true" aria-labelledby="preview-title">
-            <button className="dialog-close" onClick={() => setPreviewOpen(false)} aria-label="关闭订单预览"><X size={18} /></button>
-            <div className="preview-dialog-heading"><span><ShieldCheck size={20} /></span><div><h2 id="preview-title">检查订单</h2><p>订单尚未提交，请确认以下信息。</p></div></div>
-            <div className="preview-order-hero"><span>{side === "buy" ? "买入" : "卖出"}</span><strong>{symbol}</strong><small>{instrument.name}</small></div>
-            <dl className="preview-order-details">
-              <div><dt>券商账户</dt><dd>{account.label}</dd></div>
-              <div><dt>订单类型</dt><dd>{orderType === "market" ? "市价单" : orderType === "limit" ? "限价单" : "止损单"}</dd></div>
-              <div><dt>数量</dt><dd>{quantityCopy}</dd></div>
-              <div><dt>有效期</dt><dd>{timeInForce === "day" ? "当日有效" : timeInForce === "gtc" ? "撤销前有效" : "立即成交或取消"}</dd></div>
-              <div className="preview-total"><dt>{side === "buy" ? "预计支出" : "预计收入"}</dt><dd>{fmt.currency(estimatedTotal)}</dd></div>
-            </dl>
-            <div className="preview-demo-note"><Info size={15} />当前为前端演示，不会向券商发送真实订单。</div>
-            <div className="preview-actions"><button className="button-v2" onClick={() => setPreviewOpen(false)}>返回修改</button><button className="button-v2 button-v2--primary" onClick={() => { setPreviewOpen(false); setSubmitted(true); }}>确认演示订单</button></div>
-          </section>
-        </div>
-      )}
+function OrderReview({ review, result, busy, attempted, problem, uncertain, onEdit, onClose, onSubmit }: { review: Review; result?: BrokerOrder; busy: boolean; attempted: boolean; problem?: OrderProblem; uncertain: boolean; onEdit?: () => void; onClose(): void; onSubmit(confirmed?: boolean): void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [acknowledgedKey, setAcknowledgedKey] = useState("");
+  const confirmation = result?.confirmation;
+  const request = review.request;
+  const decisionKey = confirmation?.reply_id ?? request.client_order_id;
+  const acknowledged = acknowledgedKey === decisionKey;
+  useEffect(() => { dialog.current?.showModal(); }, []);
+  return <dialog ref={dialog} className="order-preview-dialog trade-native-dialog" aria-labelledby="preview-title" onCancel={(e) => { e.preventDefault(); if (!busy && !confirmation) onClose(); }}>
+    <div className="preview-dialog-heading"><ShieldCheck size={22} /><div><h2 id="preview-title">{confirmation ? "IBKR 风险确认" : "检查订单"}</h2><p>{review.isPaper === true ? "模拟交易 · Paper" : review.isPaper === false ? "实盘交易 · Live" : "请确认 IBKR 账户环境"}</p></div></div>
+    <div className="preview-order-hero"><span>{request.side === "buy" ? "买入" : "卖出"}</span><strong>{request.symbol}</strong><small>{review.instrument.name}</small></div>
+    <dl className="preview-order-details">
+      <div><dt>券商账户</dt><dd>{review.accountName} · {request.account_id}</dd></div>
+      <div><dt>合约</dt><dd>{review.instrument.exchange} · {request.currency} · {request.instrument_id}</dd></div>
+      <div><dt>类型 / 数量</dt><dd>{orderTypeLabels[request.order_type]} · {request.quantity} 股</dd></div>
+      {request.limit_price !== undefined && <div><dt>限价</dt><dd>{request.limit_price} {request.currency}</dd></div>}
+      {request.stop_price !== undefined && <div><dt>触发价</dt><dd>{request.stop_price} {request.currency}</dd></div>}
+      <div><dt>有效期 / 盘前盘后</dt><dd>{request.time_in_force.toUpperCase()} · {request.extended_hours ? "允许" : "不允许"}</dd></div>
+      <div><dt>券商估算金额</dt><dd>{review.preview.amount || "未提供"}</dd></div><div><dt>券商估算费用</dt><dd>{review.preview.commission || "未提供"}</dd></div><div className="preview-total"><dt>券商估算总额</dt><dd>{review.preview.total || "未提供"}</dd></div>
+      <div><dt>初始保证金变化</dt><dd>{review.preview.initial_margin.change || "未提供"}</dd></div><div><dt>维持保证金变化</dt><dd>{review.preview.maintenance_margin.change || "未提供"}</dd></div><div><dt>预计持仓</dt><dd>{review.preview.position.current || "—"} → {review.preview.position.after || "—"}</dd></div>
+    </dl>
+    {(confirmation?.messages ?? review.preview.warnings).map((message,index) => <p key={index} className="order-helper trade-warning">{message}</p>)}
+    {problem && <OrderProblemCard problem={problem} uncertain={uncertain} onEdit={onEdit} />}
+    {(!attempted || confirmation) && <label className="trade-acknowledge"><input type="checkbox" checked={acknowledged} onChange={(e) => setAcknowledgedKey(e.target.checked ? decisionKey : "")} disabled={busy} />{confirmation ? "我已阅读以上 IBKR 提示，同意继续提交此订单" : "我已核对账户、合约、买卖方向、数量与价格"}</label>}
+    <div className="preview-actions">
+      <button className="button-v2" disabled={busy} onClick={() => confirmation ? onSubmit(false) : onClose()}>{confirmation ? "拒绝并放弃订单" : attempted ? uncertain ? "关闭并核对订单" : "关闭" : "返回修改"}</button>
+      {(!attempted || confirmation) && <button className="button-v2 button-v2--primary" disabled={busy || !acknowledged} onClick={() => onSubmit(true)}>{busy ? "正在处理…" : confirmation ? "同意提示并继续" : "确认发送至 IBKR"}</button>}
     </div>
-  );
+  </dialog>;
 }

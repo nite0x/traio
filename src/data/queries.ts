@@ -1,9 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { api } from "../api/client";
+import type { ActivityFilters, ActivityList } from "../api/history";
+import { demoActivityPage } from "./history";
 import { isDemoMode } from "../platform";
-import { adaptBrokerAccounts, adaptCash, adaptOrders, adaptPortfolio } from "./adapters";
-import { demoBrokerAccounts, demoCash, demoPortfolio, demoTransactions } from "./fixtures";
+import { adaptBrokerAccounts, adaptCash, adaptPortfolio } from "./adapters";
+import { demoBrokerAccounts, demoCash, demoPortfolio } from "./fixtures";
 import { applyPortfolioQuotes, fetchPortfolioQuotes, portfolioQuoteSymbols } from "./portfolio-quotes";
 
 export function usePortfolioSnapshot() {
@@ -76,32 +78,15 @@ export function useBrokerAccounts() {
   });
 }
 
-export function useTransactions() {
-  return useQuery({
-    queryKey: ["transactions", isDemoMode ? "demo" : "api"],
-    queryFn: async () => {
-      if (isDemoMode) return demoTransactions;
-      const connections = (await api.brokers.connections()).filter((connection) =>
-        connection.enabled && ["ibkr", "schwab", "alpaca"].includes(connection.provider_code.toLowerCase())
-      );
-      if (!connections.length) return [];
-
-      const results = await Promise.allSettled(connections.map(async (connection) => ({
-        connection,
-        orders: await api.orders.list({ connectionId: connection.id }),
-      })));
-      const successful = results.filter((result) => result.status === "fulfilled");
-      if (!successful.length) {
-        const failure = results.find((result) => result.status === "rejected");
-        throw failure?.reason instanceof Error ? failure.reason : new Error("无法读取订单记录");
-      }
-
-      return adaptOrders(successful.flatMap(({ value }) => value.orders.map((order) => ({
-        connectionId: value.connection.id,
-        provider: value.connection.provider_code,
-        order,
-      }))));
-    },
-    refetchInterval: isDemoMode ? false : 15_000,
+export function useTransactions(filters: ActivityFilters = {}) {
+  return useInfiniteQuery({
+    queryKey: ["transactions", isDemoMode ? "demo" : "api", filters],
+    initialPageParam: "",
+    queryFn: ({ pageParam, signal }): Promise<ActivityList> => isDemoMode
+      ? Promise.resolve(demoActivityPage(filters))
+      : api.history.list({ ...filters, cursor: pageParam, limit: 50 }, signal),
+    getNextPageParam: (last) => last.next_cursor || undefined,
+    retry: false,
+    refetchOnWindowFocus: false,
   });
 }

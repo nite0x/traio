@@ -1,51 +1,126 @@
-import { Plus, Search } from "lucide-react";
-import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
+import { RefreshCw, X } from "lucide-react";
+import { APIError, api } from "../api/client";
+import type { Activity, ActivityFilters } from "../api/history";
+import { useAuth } from "../auth/AuthContext";
 import { useTransactions } from "../data/queries";
-import type { BrokerId, TransactionStatus } from "../domain/portfolio";
-import { fmt } from "../utils/fmt";
-import { BrokerBadge, DataTable, EmptyState, ErrorState, FieldControl, LoadingState, Money, PageHeader, SectionHeading, StatusIndicator } from "../components/design-system";
+import { activityDate, activityLabels, formatExact, historyLabel } from "../data/history";
+import { isDemoMode } from "../platform";
+import ActivityTotalCost from "../components/ActivityTotalCost";
+import { DataTable, DataWarnings, EmptyState, ErrorState, LoadingState, PageHeader, StatusIndicator } from "../components/design-system";
+import { HistoryManagement, HistoryCoveragePanel } from "./TransactionHistoryPanels";
 import "./v2-pages.css";
+import "./TransactionsPage.css";
 
 export default function TransactionsPage() {
-  const navigate = useNavigate();
-  const transactions = useTransactions();
-  const [broker, setBroker] = useState<"all" | BrokerId>("all");
-  const [status, setStatus] = useState<"all" | TransactionStatus>("all");
-  const [range, setRange] = useState("30d");
-  const [query, setQuery] = useState("");
-  const rows = useMemo(() => {
-    const rangeDays = range === "7d" ? 7 : range === "30d" ? 30 : range === "90d" ? 90 : null;
-    const cutoff = rangeDays == null ? null : Date.now() - rangeDays * 24 * 60 * 60 * 1_000;
-    const normalizedQuery = query.trim().toLowerCase();
-    return (transactions.data ?? []).filter((record) => {
-      const occurredAt = Date.parse(record.occurredAt);
-      const inRange = cutoff == null || !Number.isFinite(occurredAt) || occurredAt >= cutoff;
-      return inRange && (broker === "all" || record.broker === broker) &&
-        (status === "all" || record.status === status) &&
-        (!normalizedQuery || record.symbol.toLowerCase().includes(normalizedQuery));
-    });
-  }, [broker, query, range, status, transactions.data]);
-  if (transactions.isLoading) return <LoadingState label="正在读取订单记录…" />;
-  if (transactions.isError) return <ErrorState error={transactions.error} onRetry={() => void transactions.refetch()} />;
-  return (
-    <div className="page v2-page">
-      <PageHeader title="交易" subtitle="跨券商交易记录" actions={<button className="button-v2 button-v2--primary" onClick={() => navigate("/transactions/new")}><Plus size={14} />创建交易</button>} />
-      <section className="page-section">
-        <div className="transactions-toolbar">
-          <SectionHeading title="订单记录" meta={`${rows.length} 条`} />
-          <div className="toolbar-controls">
-            <FieldControl className="search-control"><Search size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索标的" /></FieldControl>
-            <FieldControl><select value={broker} onChange={(event) => setBroker(event.target.value as "all" | BrokerId)}><option value="all">全部券商</option><option value="ibkr">IBKR</option><option value="schwab">Schwab</option><option value="alpaca">Alpaca</option></select></FieldControl>
-            <FieldControl><select value={status} onChange={(event) => setStatus(event.target.value as "all" | TransactionStatus)}><option value="all">全部状态</option><option value="filled">已成交</option><option value="pending">进行中</option><option value="cancelled">已取消</option><option value="rejected">已拒绝</option></select></FieldControl>
-            <FieldControl><select value={range} onChange={(event) => setRange(event.target.value)}><option value="7d">近 7 天</option><option value="30d">近 30 天</option><option value="90d">近 90 天</option><option value="all">全部时间</option></select></FieldControl>
-          </div>
-        </div>
-        {rows.length ? <DataTable className="transactions-table">
-          <thead><tr><th>时间</th><th>标的</th><th>券商</th><th>方向</th><th className="align-right">数量</th><th className="align-right">成交价</th><th className="align-right">成交金额</th><th>状态</th></tr></thead>
-          <tbody>{rows.map((record) => <tr key={record.id}><td className="tabular text-2">{fmt.dateTime(record.occurredAt)}</td><td><b>{record.symbol}</b></td><td><BrokerBadge broker={record.broker} /></td><td><span className={`trade-side trade-side--${record.side}`}>{record.side === "buy" ? "买入" : "卖出"}</span></td><td className="align-right tabular">{fmt.number(record.quantity, 4)}</td><td className="align-right tabular">{fmt.currency(record.price, record.currency)}</td><td className="align-right tabular"><b><Money value={record.amount} currency={record.currency} /></b></td><td><StatusIndicator state={record.status === "filled" ? "positive" : record.status === "pending" ? "warning" : "neutral"} label={record.status === "filled" ? "已成交" : record.status === "pending" ? "进行中" : record.status === "cancelled" ? "已取消" : "已拒绝"} /></td></tr>)}</tbody>
-        </DataTable> : <EmptyState title="暂无订单记录" description="当前筛选条件下没有可显示的订单。" />}
-      </section>
-    </div>
-  );
+  const auth = useAuth();
+  const queryClient = useQueryClient();
+  const [searchParams] = useSearchParams();
+  const [filters, setFilters] = useState<ActivityFilters>(() => {
+    const account = searchParams.get("account_ids");
+    return account && /^\d+(,\d+)*$/.test(account) ? { account_ids: account } : {};
+  });
+  const [selected, setSelected] = useState<Activity | null>(null);
+  const [source, setSource] = useState("gateway");
+  const [connectionID, setConnectionID] = useState("");
+  const [jobID, setJobID] = useState("");
+  const transactions = useTransactions(filters);
+  const accounts = useQuery({ queryKey: ["transaction-history", "accounts"], queryFn: api.history.accounts, enabled: !isDemoMode });
+  const coverage = useQuery({ queryKey: ["transaction-history", "coverage"], queryFn: api.history.coverage, enabled: !isDemoMode });
+  const connections = useQuery({ queryKey: ["broker-connections", "IBKR", "history-sync"], queryFn: () => api.brokers.connections("IBKR"), enabled: !isDemoMode });
+  const job = useQuery({ queryKey: ["transaction-history", "job", jobID], queryFn: () => api.history.job(jobID), enabled: !!jobID,
+    refetchInterval: (query) => ["queued", "running", "retry_wait"].includes(query.state.data?.status ?? "queued") ? 2000 : false });
+  const previousJob = useRef("");
+  useEffect(() => {
+    if (!job.data || ["queued", "running", "retry_wait"].includes(job.data.status) || previousJob.current === job.data.id) return;
+    previousJob.current = job.data.id;
+    void queryClient.resetQueries({ queryKey: ["transactions"] });
+    void queryClient.invalidateQueries({ queryKey: ["transaction-history", "coverage"] });
+    void queryClient.invalidateQueries({ queryKey: ["transaction-history", "issues"] });
+  }, [job.data, queryClient]);
+  const ibkrConnections = (connections.data ?? []).filter((connection) => connection.enabled && connection.provider_code.toUpperCase() === "IBKR");
+  const effectiveConnectionID = connectionID || (ibkrConnections.length === 1 ? String(ibkrConnections[0].id) : "");
+  const sync = useMutation({ mutationFn: () => api.history.sync({ source, ...(effectiveConnectionID ? { connection_id: Number(effectiveConnectionID) } : {}), ...(filters.account_ids ? { account_ids: filters.account_ids.split(",").map(Number) } : {}), ...(filters.from ? { from: filters.from } : {}), ...(filters.to ? { to: filters.to } : {}) }), onSuccess: (result) => setJobID(result.job_id) });
+  const updateFilter = (key: keyof ActivityFilters, value: string) => setFilters((current) => ({ ...current, [key]: value || undefined }));
+  const rows = transactions.data?.pages.flatMap((page) => page.items) ?? [];
+  const stale = transactions.error instanceof APIError && (transactions.error.code === "history_cursor_stale" || transactions.error.message.includes("history_cursor_stale"));
+  const refresh = () => { void queryClient.resetQueries({ queryKey: ["transactions"] }); };
+  const busy = sync.isPending || !!jobID && ["queued", "running", "retry_wait"].includes(job.data?.status ?? "queued");
+
+  return <div className="page v2-page history-page">
+    <PageHeader title="交易与资金流水" subtitle="实际成交与账户活动 · 保留原币金额" actions={<div className="history-actions">
+      <button className="button-v2" onClick={refresh} disabled={transactions.isFetching}><RefreshCw size={14} />刷新列表</button>
+    </div>} />
+    <section className="page-section">
+      <div className="history-filters">
+        <label>账户<select value={filters.account_ids ?? ""} onChange={(e) => updateFilter("account_ids", e.target.value)}><option value="">全部账户（含归档）</option>{(isDemoMode ? [{ id: 1, provider: "IBKR", provider_account_id: "演示账户" }] : accounts.data?.items ?? []).map((a) => <option key={a.id} value={a.id}>{a.provider} · {a.provider_account_id}{"archived_at" in a && a.archived_at ? "（已归档）" : ""}</option>)}</select></label>
+        <label>类型<select value={filters.types ?? ""} onChange={(e) => updateFilter("types", e.target.value)}><option value="">全部活动</option>{Object.entries(activityLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+        <label>状态<select value={filters.status ?? ""} onChange={(e) => updateFilter("status", e.target.value)}><option value="">全部状态</option>{["effective", "voided", "needs_review", "unsupported"].map((value) => <option key={value} value={value}>{historyLabel(value)}</option>)}</select></label>
+        <label>原币<input aria-label="原币代码" value={filters.currency ?? ""} placeholder="USD / HKD" maxLength={8} onChange={(e) => updateFilter("currency", e.target.value.toUpperCase())} /></label>
+        <label>开始日期<input type="date" value={filters.from ?? ""} max={filters.to} onChange={(e) => updateFilter("from", e.target.value)} /></label>
+        <label>结束日期<input type="date" value={filters.to ?? ""} min={filters.from} onChange={(e) => updateFilter("to", e.target.value)} /></label>
+      </div>
+      {accounts.isError && <DataWarnings warnings={["账户选项读取失败；已有流水仍可查询。"]} />}
+      <DataWarnings warnings={transactions.data?.pages[0]?.warnings} />
+      {stale ? <div className="history-notice" role="alert">历史已更新，分页快照已失效。<button className="text-button" onClick={refresh}>刷新至第一页</button></div> : transactions.isError ? <ErrorState error={transactions.error} onRetry={() => void transactions.refetch()} /> : null}
+      {transactions.isPending ? <LoadingState label="正在读取账户活动…" /> : rows.length ? <DataTable className="history-table">
+        <thead><tr><th>日期 / 时间</th><th>活动</th><th>账户</th><th>数量</th><th>总成本</th><th>原币净现金影响</th><th>状态</th><th><span className="history-sr-only">操作</span></th></tr></thead>
+        <tbody>{rows.map((item) => <tr key={item.id}>
+          <td className="tabular">{activityDate(item)}</td><td><b>{activityLabels[item.type] ?? item.type}</b><small>{item.description || item.legs?.find((leg) => leg.symbol)?.symbol || "—"}</small></td>
+          <td>{item.provider}<small>{item.provider_account_id || `账户 ${item.account_id}`}</small></td>
+          <td className="tabular">{item.fill ? formatExact(item.fill.quantity) : item.legs?.filter((leg) => leg.quantity_delta).map((leg, i) => <small key={i}>{leg.symbol || `资产 ${leg.instrument_id ?? "未知"}`} {formatExact(leg.quantity_delta)}</small>)}</td>
+          <td className="tabular"><ActivityTotalCost activity={item} /></td>
+          <td className="tabular"><CashEffects activity={item} /></td>
+          <td><StatusIndicator state={item.status === "effective" && item.booking_status === "booked" ? "positive" : item.status === "voided" ? "neutral" : "warning"} label={historyLabel(item.status)} /><small>{historyLabel(item.booking_status)}</small></td>
+          <td><button className="text-button" onClick={() => setSelected(item)} aria-label={`查看${item.description || activityLabels[item.type] || "活动"}详情`}>详情</button></td>
+        </tr>)}</tbody>
+      </DataTable> : !transactions.isError ? <EmptyState title="暂无账户活动" description="当前范围内尚无已保存的活动。请查看历史覆盖，或发起同步；空列表不代表历史已完整。" /> : null}
+      {transactions.hasNextPage && !stale && <button className="button-v2 history-more" disabled={transactions.isFetchingNextPage} onClick={() => void transactions.fetchNextPage()}>{transactions.isFetchingNextPage ? "正在加载…" : "加载更多"}</button>}
+      {rows.length > 0 && <p className="history-muted">已显示 {rows.length} 条 · 各币种独立显示，未跨币种汇总。</p>}
+    </section>
+    {!isDemoMode && <section className="page-section">
+      <h2>历史同步</h2>
+      <p className="history-muted">列表刷新只读取已保存数据。同步会获取券商记录；筛选的账户和日期用于本次同步范围。</p>
+      {auth.can("broker.sync") && <div className="history-actions"><label>IBKR 连接<select value={effectiveConnectionID} onChange={(e) => setConnectionID(e.target.value)} disabled={connections.isPending}><option value="">{ibkrConnections.length > 1 ? "请选择连接" : "自动选择"}</option>{ibkrConnections.map((connection) => <option key={connection.id} value={connection.id}>{connection.name || connection.connection_key} · #{connection.id}</option>)}</select></label><label>数据源<select value={source} onChange={(e) => setSource(e.target.value)}><option value="gateway">Gateway 近期成交</option><option value="flex">Flex 活动报表</option></select></label><button className="button-v2 button-v2--primary" disabled={busy || ibkrConnections.length > 1 && !effectiveConnectionID || !!filters.from && !!filters.to && filters.from > filters.to} onClick={() => sync.mutate()}>{busy ? "任务处理中…" : "同步所选范围"}</button></div>}
+      {connections.isError && <DataWarnings warnings={["IBKR 连接读取失败，无法确定同步目标。"]} />}
+      {sync.isError && <ErrorState error={sync.error} />}
+      {job.isError && <ErrorState error={job.error} onRetry={() => void job.refetch()} />}
+      {job.data && <div className="history-notice" role="status">同步任务：{historyLabel(job.data.status)}{Object.entries(job.data.counts ?? {}).map(([key, value]) => <span key={key}> · {key} {value}</span>)}{(job.data.error || job.data.error_message) && <p>{job.data.error || job.data.error_message}</p>}</div>}
+      {coverage.isError ? <ErrorState error={coverage.error} onRetry={() => void coverage.refetch()} /> : <HistoryCoveragePanel items={transactions.data?.pages[0]?.coverage ?? []} capabilities={coverage.data?.capabilities ?? []} />}
+    </section>}
+    {!isDemoMode && <HistoryManagement onJob={setJobID} onInspect={setSelected} />}
+    {selected && <ActivityDetail initial={selected} onClose={() => setSelected(null)} />}
+  </div>;
+}
+
+export function CashEffects({ activity }: { activity: Activity }) {
+  const entries = Object.entries(activity.cash_effects_by_currency ?? {});
+  return entries.length ? <>{entries.map(([currency, amount]) => <div key={currency}>{formatExact(amount)} <span className="history-muted">{currency}</span></div>)}</> : <span className="history-muted">{activity.status === "unsupported" || activity.status === "needs_review" ? "尚未确认" : "无现金变动"}</span>;
+}
+
+function ActivityDetail({ initial, onClose }: { initial: Activity; onClose(): void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [copied, setCopied] = useState(false);
+  const detail = useQuery({ queryKey: ["transaction-history", "detail", initial.id], queryFn: () => api.history.detail(initial.id), enabled: !isDemoMode });
+  const revisions = useQuery({ queryKey: ["transaction-history", "revisions", initial.id], queryFn: () => api.history.revisions(initial.id), enabled: !isDemoMode });
+  useEffect(() => { const element = dialog.current; element?.showModal(); return () => element?.close(); }, []);
+  const item = detail.data ?? initial;
+  return <dialog ref={dialog} className="history-dialog" aria-labelledby="activity-detail-title" onCancel={onClose} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="history-dialog-heading"><h2 id="activity-detail-title">{activityLabels[item.type] ?? item.type}</h2><button className="button-v2" onClick={onClose} aria-label="关闭详情"><X size={16} /></button></div>
+    <p>{item.description}</p><p className="history-muted">{item.provider} · {item.provider_account_id} · 版本 {item.revision} · {historyLabel(item.status)} / {historyLabel(item.booking_status)}</p>
+    <p className="history-activity-id"><span>活动 ID：<code>{item.id}</code></span><button className="text-button" onClick={() => void navigator.clipboard.writeText(item.id).then(() => setCopied(true))}>{copied ? "已复制" : "复制 ID"}</button></p>
+    {detail.isError && <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />}
+    <DataWarnings warnings={item.warnings} />
+    <dl className="history-detail-meta"><div><dt>成交日</dt><dd>{item.trade_date || "未知"}</dd></div><div><dt>结算日</dt><dd>{item.settlement_date || "未知"}</dd></div><div><dt>发生时间</dt><dd>{item.occurred_at || "仅提供日期"}</dd></div><div><dt>来源时区</dt><dd>{item.source_timezone || "未提供"}</dd></div></dl>
+    <h3>总成本</h3><ActivityTotalCost activity={item} />
+    <h3>原币净现金影响</h3><CashEffects activity={item} />
+    {item.fill && <p className="tabular">{item.fill.side === "buy" ? "买入" : item.fill.side === "sell" ? "卖出" : item.fill.side} {formatExact(item.fill.quantity)} · 成交价 {formatExact(item.fill.price)} {item.fill.price_currency} · 合约乘数 {formatExact(item.fill.multiplier)}<br /><span className="history-muted">成交 ID：{item.fill.execution_id || "未提供"} · 订单 ID：{item.fill.order_id || "未提供"}</span></p>}
+    <h3>资产变动明细</h3><DataTable><thead><tr><th>明细</th><th>资产 / 币种</th><th>数量变化</th><th>现金变化</th></tr></thead><tbody>{(item.legs ?? []).map((leg, index) => <tr key={index}><td>{({ principal: "本金", commission: "佣金", tax: "税款", fee: "费用", dividend: "分红", income: "收入" } as Record<string, string>)[leg.component] ?? leg.component}</td><td>{leg.symbol || leg.currency || `资产 ${leg.instrument_id ?? "未知"}`}</td><td>{formatExact(leg.quantity_delta)}</td><td>{formatExact(leg.cash_delta)} {leg.cash_delta ? leg.currency : ""}</td></tr>)}</tbody></DataTable>
+    {!!item.cost_adjustments?.length && <><h3>成本调整</h3>{item.cost_adjustments.map((cost, i) => <p key={i}>{cost.currency} · 变化 {formatExact(cost.basis_delta)} · 调整前 {formatExact(cost.basis_before)} · 调整后 {formatExact(cost.basis_after)}<br />{cost.allocation_method} · {cost.evidence}</p>)}</>}
+    <h3>数据来源</h3>{item.sources?.length ? item.sources.map((entry, i) => <p key={i}>{entry.source} · {entry.role} · {entry.match_method || "来源标识"}<small className="history-source-key">{entry.key}</small></p>) : <p className="history-muted">暂无来源摘要</p>}
+    {!!item.links?.length && <><h3>关联活动</h3>{item.links.map((link, index) => <p key={index}>{link.relation_type} · {link.to_activity_id} · {historyLabel(link.status)}</p>)}</>}
+    <h3>修订记录</h3>{revisions.isError ? <ErrorState error={revisions.error} onRetry={() => void revisions.refetch()} /> : revisions.data?.items?.length ? revisions.data.items.map((revision, index) => <p key={`${revision.id}-${revision.revision}-${index}`}>版本 {revision.revision} · {historyLabel(revision.status)} / {historyLabel(revision.booking_status)} · {activityDate(revision)}<br />{revision.description || "无修订说明"}</p>) : <p className="history-muted">{revisions.isFetching ? "正在读取修订…" : "暂无额外修订"}</p>}
+  </dialog>;
 }

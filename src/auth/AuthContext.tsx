@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { APIError, api, authLoginURL, type AuthPrincipal } from "../api/client";
@@ -37,6 +38,7 @@ function allows(role: AuthPrincipal["role"], permission: Permission): boolean {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
   const [principal, setPrincipal] = useState<AuthPrincipal | null>(null);
   const [mode, setMode] = useState<AuthState["mode"]>(null);
   const [loading, setLoading] = useState(true);
@@ -73,10 +75,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => { void refresh(); }, [refresh]);
   useEffect(() => {
-    const unauthorized = () => setPrincipal(null);
+    const unauthorized = () => { queryClient.clear(); setPrincipal(null); };
     window.addEventListener("traio:unauthorized", unauthorized);
     return () => window.removeEventListener("traio:unauthorized", unauthorized);
-  }, []);
+  }, [queryClient]);
 
   const value = useMemo<AuthState>(() => ({
     principal,
@@ -86,16 +88,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     can: (permission) => principal ? allows(principal.role, permission) : false,
     login: async (returnTo = "/") => { window.location.assign(await authLoginURL(returnTo)); },
     passwordLogin: async (username, password, returnTo = "/") => {
+      queryClient.clear();
       await api.auth.passwordLogin(username, password, returnTo);
       setPrincipal(await api.auth.me());
     },
     logout: async () => {
       await api.auth.logout();
+      queryClient.clear();
       setPrincipal(null);
       window.location.assign("/login");
     },
     refresh,
-  }), [principal, mode, loading, error, refresh]);
+  }), [principal, mode, loading, error, refresh, queryClient]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

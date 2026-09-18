@@ -150,3 +150,72 @@
   .trade-page-footer { align-items: flex-start; flex-wrap: wrap; }
   .trade-page-footer button { width: 100%; margin: 7px 0 0; }
 }
+
+.trade-entry-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
+.trade-entry-fields:disabled { opacity: .7; }
+.trade-contract-search { display: grid; gap: 8px; margin-bottom: 14px; }
+.trade-contract-search label { color: var(--text-2); font-size: 12px; }
+.trade-contract-search > div { display: flex; gap: 8px; }
+.trade-contract-search input { min-width: 0; flex: 1; padding: 12px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
+.trade-contract-results { display: grid; gap: 4px; max-height: 220px; overflow-y: auto; margin-bottom: 12px; }
+.trade-contract-results button { padding: 10px; text-align: left; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); cursor: pointer; }
+.trade-contract-results small, .trade-selected-contract small { display: block; color: var(--text-2); font-size: 11px; margin-top: 5px; }
+.trade-selected-contract { padding: 12px 0 20px; display: grid; gap: 5px; }
+.trade-selected-contract strong { font-size: 22px; }
+.trade-selected-contract span { font-size: 12px; }
+.trade-extended, .trade-acknowledge { display: flex; gap: 8px; align-items: flex-start; color: var(--text-2); font-size: 12px; line-height: 1.6; }
+.trade-acknowledge { margin-top: 18px; }
+.trade-native-dialog { margin: auto; max-height: 88vh; overflow-y: auto; border: 1px solid var(--border); color: var(--text); }
+.trade-native-dialog::backdrop { background: rgba(20,30,24,.42); }
+.trade-warning { white-space: pre-wrap; overflow-wrap: anywhere; }
+.trade-orders { border-top: 1px solid var(--border); padding-top: 24px; }
+.trade-orders > header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+.trade-orders h2 { font-size: 16px; }
+.trade-orders p { font-size: 12px; color: var(--text-2); }
+.trade-orders-scroll { overflow-x: auto; }
+.trade-orders table { width: 100%; border-collapse: collapse; text-align: left; font-size: 12px; }
+.trade-orders th, .trade-orders td { padding: 12px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.trade-orders th { color: var(--text-2); font-weight: 500; }
+.trade-orders td small { display: block; color: var(--text-2); font-size: 10px; margin-top: 4px; }
+.create-trade-page button:disabled { cursor: not-allowed; opacity: .45; }
+.create-trade-page .order-error { line-height: 1.6; font-size: 12px; overflow-wrap: anywhere; }
+.create-trade-page .order-helper .button-v2 { margin: 8px 0 0; }
+.trade-account-column > .button-v2 { align-self: start; justify-self: start; }
+.trade-quote { margin: 0 0 22px; padding: 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font-variant-numeric: tabular-nums; }
+.trade-quote header, .trade-quote-main { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.trade-quote header { color: var(--text-2); font-size: 11px; }
+.trade-quote header b { margin-left: 8px; padding: 3px 7px; border-radius: 5px; background: var(--surface-sunk); color: var(--text-2); font-weight: 500; }
+.trade-quote header button { display: grid; place-items: center; border: 0; padding: 5px; background: transparent; color: var(--text-2); cursor: pointer; }
+.trade-quote-main { margin: 16px 0; flex-wrap: wrap; font-size: 12px; }
+.trade-quote-main small { display: block; color: var(--text-2); font-size: 11px; margin-bottom: 4px; }
+.trade-quote-main strong { font-size: 30px; letter-spacing: -.03em; }
+.trade-quote-main strong span { color: var(--text-2); font-size: 12px; font-weight: 500; letter-spacing: 0; }
+.trade-quote dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; padding-top: 12px; border-top: 1px solid var(--border); }
+.trade-quote dt { color: var(--text-2); font-size: 11px; }
+.trade-quote dd { margin: 6px 0 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.trade-quote p, .trade-quote-time { color: var(--text-2); font-size: 11px; line-height: 1.6; margin: 12px 0 0; }
+.trade-quote-time { display: block; margin-top: 4px; }
+.trade-problem { padding: 18px 20px; border: 1px solid color-mix(in srgb, var(--negative) 28%, var(--border)); border-radius: 10px; background: color-mix(in srgb, var(--negative) 4%, var(--surface)); color: var(--text); }
+.trade-problem-heading { display: flex; align-items: flex-start; gap: 10px; }
+.trade-problem-heading > svg { flex: none; color: var(--negative); margin-top: 2px; }
+.trade-problem h3 { margin: 0; color: var(--negative); font-size: 15px; line-height: 1.5; }
+.trade-problem p { margin: 8px 0 0; color: var(--text-2); font-size: 12px; line-height: 1.7; }
+.trade-problem-heading p { margin: 2px 0 0; }
+.trade-problem dl { display: flex; flex-wrap: wrap; gap: 18px 36px; margin: 16px 0; }
+.trade-problem dt { color: var(--text-2); font-size: 11px; }
+.trade-problem dd { margin: 5px 0 0; font-weight: 650; font-size: 18px; font-variant-numeric: tabular-nums; }
+.trade-problem-footer { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-top: 14px; }
+.trade-problem details { flex: 1; min-width: 160px; font-size: 11px; }
+.trade-problem summary { cursor: pointer; color: var(--text-2); padding: 6px 0; }
+.trade-problem details p { overflow-wrap: anywhere; white-space: pre-wrap; padding: 10px; border-radius: 6px; background: var(--surface); }
+.trade-native-dialog .trade-problem { margin-top: 16px; padding: 14px; }
+.trade-native-dialog .trade-problem dd { font-size: 16px; }
+.is-spinning { animation: trade-quote-spin 1s linear infinite; }
+@keyframes trade-quote-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .is-spinning { animation: none; } }
+@media (max-width: 680px) {
+  .trade-account-column { flex-direction: column; }
+  .trade-account-column .account-facts { margin-top: 24px; }
+  .trade-native-dialog { width: calc(100% - 24px); max-width: calc(100% - 24px); padding: 20px; }
+  .preview-order-details dd { overflow-wrap: anywhere; }
+}

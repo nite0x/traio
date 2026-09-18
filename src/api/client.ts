@@ -1,3 +1,5 @@
+import type { OrderRequest, OrderPreview, OrderConfirmation, TradingAccount, TradingInstrument, OrderQuote } from "./trading";
+import type { Activity, ActivityList, ActivityFilters, HistoryCoverage, HistoryAccount, HistoryCapability, HistoryJob, HistoryImport, HistoryIssue, ActivityRevision, HistoryConfig } from "./history";
 import { getApiBase, getApiToken, isDesktop } from "../platform";
 import { localBrowserApiBase } from "./local-base";
 
@@ -51,7 +53,7 @@ function csrfToken(): string {
 }
 
 export class APIError extends Error {
-  constructor(public readonly status: number, message: string, public readonly path?: string) {
+  constructor(public readonly status: number, message: string, public readonly path?: string, public readonly code?: string) {
     super(message);
     this.name = "APIError";
   }
@@ -64,7 +66,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     ...init,
     credentials: "include",
     headers: {
-      "Content-Type": "application/json",
+      ...(init?.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(init?.method && !["GET", "HEAD", "OPTIONS"].includes(init.method.toUpperCase()) && csrfToken()
         ? { "X-CSRF-Token": csrfToken() }
@@ -81,13 +83,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       window.dispatchEvent(new Event("traio:unauthorized"));
     }
     let message = body || `请求失败（${res.status}）`;
+    let code: string | undefined;
     try {
-      const parsed = JSON.parse(body) as { error?: string };
+      const parsed = JSON.parse(body) as { error?: string; code?: string };
+      code = parsed.code;
       if (parsed.error) message = parsed.error;
     } catch {
       // Keep the plain-text response when the server did not return JSON.
     }
-    throw new APIError(res.status, message, path);
+    throw new APIError(res.status, message, path, code);
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
@@ -209,6 +213,7 @@ export interface Position {
 export interface PortfolioAggregatedPosition {
 	position_id: string;
 	instrument_id: number;
+	instrument_ids?: number[];
 	asset_type: string;
 	market: string;
 	symbol: string;
@@ -359,6 +364,19 @@ export interface BrokerConnectionAccountImpact {
   remaining_connections: number;
 }
 
+export interface ConnectedBrokerAccount {
+  id: number;
+  broker: string;
+  provider_account_id: string;
+  connection_ids: number[];
+  primary_connection_id?: number;
+  masked_account_number?: string;
+  display_name: string;
+  account_type: string;
+  status: string;
+  synced_at: string;
+}
+
 export interface BrokerConnectionDeleteImpact {
   connection_id: number;
   shared_accounts: BrokerConnectionAccountImpact[];
@@ -366,6 +384,8 @@ export interface BrokerConnectionDeleteImpact {
 }
 
 export interface BrokerOrder {
+  currency?: string;
+  confirmation?: OrderConfirmation;
   id: string;
   client_order_id?: string;
   account_id: string;
@@ -387,6 +407,7 @@ export interface BrokerOrder {
 }
 
 export interface ListOrdersParams {
+  fresh?: boolean;
   connectionId: number;
   accountId?: string;
   status?: string;
@@ -414,6 +435,7 @@ export interface BrokerLoginAction {
 export interface AlpacaStatus {
   available: boolean;
   configured: boolean;
+  authenticated?: boolean;
   account_id?: string;
   equity?: number;
   currency?: string;
@@ -613,6 +635,8 @@ export const api = {
       request<BrokerSyncStatus[]>("/api/v1/portfolio/sync-status"),
     connections: (provider?: string) =>
       request<BrokerConnection[]>(`/api/v1/broker-connections${provider ? `?provider=${encodeURIComponent(provider)}` : ""}`),
+    connectionAccounts: (id: number) =>
+      request<ConnectedBrokerAccount[]>(`/api/v1/broker-connections/${id}/accounts`),
     createConnection: (provider: string, input: BrokerConnectionInput) =>
       request<BrokerConnection>(`/api/v1/brokers/${encodeURIComponent(provider)}/connections`, {
         method: "POST",
@@ -637,14 +661,47 @@ export const api = {
       }),
   },
 
+  history: {
+    list: (filters: ActivityFilters = {}, signal?: AbortSignal) => {
+      const params = new URLSearchParams();
+      Object.entries(filters).forEach(([key, value]) => { if (value !== undefined && value !== "") params.set(key, String(value)); });
+      return request<ActivityList>(`/api/v1/transactions?${params}`, { signal });
+    },
+    detail: (id: string) => request<Activity>(`/api/v1/transactions/${encodeURIComponent(id)}`),
+    revisions: (id: string) => request<{ items: ActivityRevision[] }>(`/api/v1/transactions/${encodeURIComponent(id)}/revisions`),
+    coverage: () => request<{ items: HistoryCoverage[]; capabilities: HistoryCapability[] }>("/api/v1/transaction-history/coverage"),
+    accounts: () => request<{ items: HistoryAccount[] }>("/api/v1/transaction-history/accounts"),
+    issues: () => request<{ items: HistoryIssue[] }>("/api/v1/transaction-history/issues"),
+    sync: (input: { account_ids?: number[]; connection_id?: number; source?: string; from?: string; to?: string }) => request<{ job_id: string; status: string }>("/api/v1/transaction-history/sync", { method: "POST", body: JSON.stringify(input) }),
+    job: (id: string) => request<HistoryJob>(`/api/v1/transaction-history/jobs/${encodeURIComponent(id)}`),
+    preview: (file: File) => { const body = new FormData(); body.append("file", file); return request<HistoryImport>("/api/v1/transaction-history/imports", { method: "POST", body }); },
+    import: (id: string) => request<HistoryImport>(`/api/v1/transaction-history/imports/${encodeURIComponent(id)}`),
+    commit: (id: string) => request<{ job_id: string; status: string }>(`/api/v1/transaction-history/imports/${encodeURIComponent(id)}/commit`, { method: "POST" }),
+    resolve: (id: string, input: { action: string; target_activity_id?: string }) => request<void>(`/api/v1/transaction-history/issues/${encodeURIComponent(id)}/resolve`, { method: "POST", body: JSON.stringify(input) }),
+    saveConfig: (id: number, input: HistoryConfig) => request<BrokerConnection>(`/api/v1/broker-connections/${id}/history-config`, { method: "PUT", body: JSON.stringify(input) }),
+  },
+
+  trading: {
+    accounts: (connectionId: number) => request<TradingAccount[]>(`/api/v1/trading/accounts?connection_id=${connectionId}`),
+    search: (connectionId: number, q: string) => request<TradingInstrument[]>(`/api/v1/trading/instruments?connection_id=${connectionId}&q=${encodeURIComponent(q)}`),
+    instrument: (connectionId: number, conid: number) => request<TradingInstrument>(`/api/v1/trading/instruments/${conid}?connection_id=${connectionId}`),
+    quote: (connectionId: number, conid: number) => request<OrderQuote>(`/api/v1/trading/instruments/${conid}/quote?connection_id=${connectionId}`),
+  },
   orders: {
-    list: ({ connectionId, accountId, status = "all", limit = 200 }: ListOrdersParams) => {
+    attempt: (connectionId: number, accountId: string, clientOrderId: string) => request<{ request: Omit<OrderRequest, "connection_id">; order: BrokerOrder; error?: string; code?: string }>(`/api/v1/orders/attempts/${encodeURIComponent(clientOrderId)}?connection_id=${connectionId}&account_id=${encodeURIComponent(accountId)}`),
+    preview: (input: OrderRequest) => request<OrderPreview>("/api/v1/orders/preview", { method: "POST", body: JSON.stringify(input) }),
+    place: (input: OrderRequest) => request<BrokerOrder>("/api/v1/orders", { method: "POST", body: JSON.stringify(input) }),
+    reply: (connectionId: number, accountId: string, replyId: string, confirmed: boolean) => request<BrokerOrder>(`/api/v1/orders/reply/${encodeURIComponent(replyId)}`, { method: "POST", body: JSON.stringify({ connection_id: connectionId, account_id: accountId, confirmed }) }),
+    get: (connectionId: number, accountId: string, orderId: string) => request<BrokerOrder>(`/api/v1/orders/${encodeURIComponent(orderId)}?connection_id=${connectionId}&account_id=${encodeURIComponent(accountId)}`),
+    cancel: (connectionId: number, accountId: string, orderId: string) => request<void>(`/api/v1/orders/${encodeURIComponent(orderId)}?connection_id=${connectionId}&account_id=${encodeURIComponent(accountId)}`, { method: "DELETE" }),
+    list: ({ connectionId, accountId, status = "all", limit = 200, fresh = false }: ListOrdersParams) => {
       const params = new URLSearchParams({
         connection_id: String(connectionId),
         status,
         limit: String(limit),
       });
       if (accountId) params.set("account_id", accountId);
+      if (fresh) params.set("refresh", "1");
       return request<BrokerOrder[]>(`/api/v1/orders?${params.toString()}`);
     },
   },

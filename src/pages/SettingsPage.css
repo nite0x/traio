@@ -1,18 +1,2 @@
 .settings-demo-note { padding: 12px 14px; border: 1px solid #ead9b8; border-radius: var(--r); background: #fbf5e9; color: #795c22; font-size: 12px; line-height: 1.5; }
 .settings-card { max-width: 920px; display: flex; flex-direction: column; gap: 16px; border-radius: var(--r) !important; box-shadow: none !important; }
-.settings-card__header { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
-.settings-card__actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
-.settings-form { display: grid; gap: 14px; padding-top: 4px; }
-.settings-manager-config { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px 16px; padding: 2px 0; }
-.settings-manager-config__action { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.settings-manager-config__action > span { color: var(--text-3); font-size: 10.5px; line-height: 1.45; }
-.settings-sync-list { display: grid; gap: 12px; padding-top: 4px; }
-.settings-card__divider { height: 1px; margin: 4px 0; background: var(--border); }
-.settings-connection-section { min-width: 0; display: flex; flex-direction: column; gap: 16px; padding-top: 4px; }
-.settings-field { display: grid; gap: 7px; }
-.settings-field__label { color: var(--text-2); font-size: 11.5px; font-weight: 600; }
-.settings-field__hint { color: var(--text-3); font-size: 10.5px; line-height: 1.45; }
-.settings-callback { display: flex; gap: 8px; padding-top: 4px; }
-.settings-callback__input { flex: 1; }
-.settings-json-error { padding: 8px 12px; border-radius: var(--r-sm); background: var(--negative-soft); border: 1px solid rgba(198,65,55,.22); color: var(--negative); font-size: 11px; font-family: var(--font-mono); }
-@media (max-width: 760px) { .settings-card__header, .settings-callback { align-items: stretch; flex-direction: column; } .settings-card__actions { justify-content: flex-start; } .settings-manager-config { grid-template-columns: 1fr; } .settings-manager-config__action { grid-column: auto; align-items: stretch; flex-direction: column; } }

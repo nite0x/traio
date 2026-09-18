@@ -1,17 +1,10 @@
 /* ── ChartPage layout ──────────────────────────────────────────────────────── */
 
-/* Percentage heights need a definite height on the padded page wrapper. */
-.content__inner:has(> .chart-page) {
-  height: 100%;
-}
-
 .page.chart-page {
   display: flex;
   flex-direction: column;
-  height: 100%;
-  min-height: 560px;
+  min-width: 0;
   gap: 16px;
-  overflow: hidden;
 }
 
 /* Header tweaks */
@@ -51,9 +44,9 @@
   gap: 8px;
 }
 
-/* Chart pane fills remaining space */
+/* Keep the chart readable while the history extends the scrollable page. */
 .chart-body {
-  flex: 1;
+  flex: 0 0 clamp(360px, 58vh, 640px);
   position: relative;
   min-height: 0;
   display: flex;
@@ -62,6 +55,23 @@
   background: var(--surface);
   border-radius: var(--r);
   overflow: hidden;
+}
+
+.stock-history {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: var(--surface);
+}
+.stock-history .section-heading { margin-bottom: 16px; flex-wrap: wrap; }
+.stock-history .section-heading > div { flex-wrap: wrap; }
+.stock-history__table { table-layout: auto; }
+.stock-history__table td { white-space: nowrap; }
+.stock-history__table small { display: block; margin-top: 4px; color: var(--text-3); }
+.stock-history__footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 16px; color: var(--text-3); font-size: 12px; }
+@media (max-width: 600px) {
+  .stock-history { padding: 16px; }
 }
 
 .chart-pane,

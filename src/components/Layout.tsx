@@ -6,6 +6,7 @@ import {
   CircleDollarSign,
   Landmark,
   ArrowLeftRight,
+  History,
   Settings,
   Users,
   LogOut,
@@ -23,7 +24,8 @@ const NAV: Array<{ to: string; icon: typeof Blocks; label: string; permission?: 
   { to: "/holdings", icon: Briefcase, label: "持仓" },
   { to: "/cash", icon: CircleDollarSign, label: "现金" },
   { to: "/brokers", icon: Landmark, label: "账户" },
-  { to: "/transactions", icon: ArrowLeftRight, label: "交易" },
+  { to: "/transactions", icon: History, label: "交易记录" },
+  { to: "/trade", icon: ArrowLeftRight, label: "下单交易" },
   { to: "/settings", icon: Settings, label: "设置", permission: "settings.manage" },
   { to: "/settings/members", icon: Users, label: "成员", permission: "members.manage" },
 ];

@@ -14,9 +14,31 @@ export interface PositionPerformance {
   dayQuote?: MarketQuoteInfo;
 }
 
+export interface PositionLeg {
+	broker: BrokerId;
+	account: string;
+	brokerAccountId?: number;
+	connectionId?: number;
+	instrumentId?: number;
+	externalId?: string;
+	symbol: string;
+	name: string | null;
+	assetType?: string;
+	market?: string;
+	exchange?: string;
+	currency: string;
+	quantity: number;
+	averageCost: number | null;
+	currentPrice: number | null;
+	marketValue: number;
+	performance: PositionPerformance;
+	syncedAt?: string;
+}
+
 export interface AggregatedPosition {
 	id?: string;
 	instrumentId?: number;
+	instrumentIds?: number[];
 	symbol: string;
   name: string | null;
   brokers: BrokerId[];
@@ -29,6 +51,8 @@ export interface AggregatedPosition {
 	currency: string;
 	account?: string | null;
   assetType?: string;
+	market?: string;
+	legs?: PositionLeg[];
   quote?: MarketQuoteInfo;
 }
 
@@ -114,6 +138,7 @@ export interface BrokerAccount {
   accountType: string | null;
   environment?: string | null;
   enabled?: boolean;
+  accountId: string | null;
   maskedAccountId: string | null;
   supportedCurrencies: string[];
   detail: string | null;
