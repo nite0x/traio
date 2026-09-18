@@ -6,6 +6,7 @@
 
 | 来源项目 | 文档 | 设计参考 | QA 与过程产物 |
 |---|---|---|---|
+| `ibkr-gateway-manager` | [`docs/ibkr-manager/`](docs/ibkr-manager/) | — | [`artifacts/ibkr-manager/`](artifacts/ibkr-manager/) |
 | `traio` | [`docs/traio/`](docs/traio/) | — | — |
 | `traio-app` | [`docs/traio-app/server-api-requirements.md`](docs/traio-app/server-api-requirements.md) | [`design/traio-app/reference/`](design/traio-app/reference/) | [`artifacts/traio-app/visual-qa/`](artifacts/traio-app/visual-qa/) |
 | `traio-desktop` | [`创建交易设计`](docs/traio-desktop/create-trade-design.md) · [`视觉 QA`](docs/traio-desktop/design-qa.md) | [`design/traio-desktop/reference/`](design/traio-desktop/reference/) | [`artifacts/traio-desktop/visual-qa/`](artifacts/traio-desktop/visual-qa/) |
@@ -14,6 +15,8 @@
 
 - [`instrument_id` 统一资产身份](docs/traio/instrument-identity.md)
 - [券商账户同步](docs/traio/broker-sync.md)
+- [账户活动与交易历史完整实施计划](docs/traio/activity-ledger-implementation-plan.zh-CN.md)
+- [IBKR Flex Query 配置指南](docs/traio/ibkr-flex-query-configuration.zh-CN.md)
 - [IBKR Gateway Manager 使用与运维手册](docs/traio/ibkr-gateway-management.md)
 - [数据库结构](docs/traio/database-schema.md)
 - [Docker 打包与部署](docs/traio/docker-packaging-deployment.md)
@@ -24,6 +27,7 @@
 - `docs/<项目>/`：架构、API、集成和验证报告等长期文档。
 - `design/<项目>/`：设计源图、视觉参考和产品设计输入。
 - `artifacts/<项目>/`：截图、视觉回归对比和阶段性 QA 产物。
+- 新增和更新的详细文档统一放在本仓库；应用仓库仅保留 README、LICENSE、安全反馈入口和必须随软件分发的第三方许可声明。
 - 应用实际运行或打包使用的资源继续放在对应项目中，例如 `traio-app/assets/`、`traio-desktop/src-tauri/icons/` 和源码内资源。
 
 新增资料时应放入对应来源项目目录，并在文档中使用相对链接，避免写入本机绝对路径。
