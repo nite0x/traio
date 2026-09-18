@@ -5,7 +5,7 @@ import { Platform, Text, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TabBar } from './src/components/TabBar';
-import { useAuthAPI, usePortfolioAPI } from './src/data/api';
+import { useAuthAPI, usePortfolioAPI, type AuthPrincipal } from './src/data/api';
 import { holdings as demoHoldings } from './src/data/portfolio';
 import { CashScreen } from './src/screens/CashScreen';
 import { HoldingsScreen } from './src/screens/HoldingsScreen';
@@ -20,7 +20,7 @@ import type { Route, Tab } from './src/types';
 
 const tabRoutes: Route[] = ['overview', 'holdings', 'transactions', 'settings'];
 
-function AppContent({ onLogout }: { onLogout: () => Promise<void> }) {
+function AppContent({ principal, onLogout }: { principal: AuthPrincipal; onLogout: () => Promise<void> }) {
   const insets = useSafeAreaInsets();
   const [route, setRoute] = useState<Route>('overview');
   const [activeTab, setActiveTab] = useState<Tab>('overview');
@@ -29,6 +29,9 @@ function AppContent({ onLogout }: { onLogout: () => Promise<void> }) {
 	const [toast, setToast] = useState('');
 	const portfolio = usePortfolioAPI();
 	const visibleHoldings = portfolio.data ? portfolio.data.holdings : portfolio.enabled ? [] : demoHoldings;
+  const canSyncHistory = principal.permissions
+    ? principal.permissions.includes('broker.sync')
+    : principal.role !== 'viewer';
   const topInset = Platform.OS === 'web' ? 54 : insets.top;
   const bottomInset = Platform.OS === 'web' ? 10 : insets.bottom;
 
@@ -74,7 +77,7 @@ function AppContent({ onLogout }: { onLogout: () => Promise<void> }) {
 		  <PositionDetailScreen ticker={selectedTicker} masked={masked} items={visibleHoldings} onBack={() => setRoute('holdings')} />
         )}
 		{route === 'cash' && <CashScreen masked={masked} portfolio={portfolio.data} connected={portfolio.enabled} onBack={() => setRoute('overview')} />}
-		{route === 'transactions' && <TransactionsScreen masked={masked} connected={portfolio.enabled} />}
+		{route === 'transactions' && <TransactionsScreen masked={masked} canSync={canSyncHistory} />}
 		{route === 'settings' && <SettingsScreen showToast={notify} onLogout={onLogout} />}
       </View>
       {tabRoutes.includes(route) && (
@@ -115,5 +118,5 @@ function AuthRoot() {
       />
     );
   }
-  return <AppContent onLogout={auth.logout} />;
+  return <AppContent principal={auth.principal} onLogout={auth.logout} />;
 }

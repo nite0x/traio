@@ -19,7 +19,8 @@ export interface APIConfiguration {
 const configurationListeners = new Set<() => void>();
 let configurationPromise: Promise<APIConfiguration> | undefined;
 
-export const isAPIEnabled = true;
+export const isDemoMode = process.env.EXPO_PUBLIC_TRAIO_DEMO_MODE === 'true';
+export const isAPIEnabled = !isDemoMode;
 
 function normalizeBaseUrl(value: string): string {
   const normalized = value.trim().replace(/\/+$/, '');
@@ -90,7 +91,7 @@ export async function testAPIConfiguration(configuration: APIConfiguration): Pro
 }
 
 export class APIError extends Error {
-  constructor(public readonly status: number, message: string) {
+  constructor(public readonly status: number, message: string, public readonly code?: string) {
     super(message);
     this.name = 'APIError';
   }
@@ -119,13 +120,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!response.ok) {
     const body = await response.text();
     let message = body || `请求失败（${response.status}）`;
+    let code: string | undefined;
     try {
-      const parsed = JSON.parse(body) as { error?: string };
+      const parsed = JSON.parse(body) as { error?: string; code?: string };
       if (parsed.error) message = parsed.error;
+      code = parsed.code ?? (parsed.error?.startsWith('history_') ? parsed.error : undefined);
     } catch {
       // Keep a plain-text backend error intact.
     }
-    throw new APIError(response.status, message);
+    throw new APIError(response.status, message, code);
   }
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
@@ -141,6 +144,7 @@ export interface AuthPrincipal {
   name?: string;
   role: AuthRole;
   source: 'local' | 'oidc' | 'password' | 'disabled-dev';
+  permissions?: string[];
 }
 
 export interface WorkspaceMember {
@@ -312,6 +316,165 @@ export interface BrokerAccount {
   synced_at: string;
 }
 
+export interface ActivityLeg {
+  instrument_id?: number | null;
+  symbol?: string;
+  kind?: string;
+  component?: string;
+  currency?: string | null;
+  quantity_delta?: string | null;
+  cash_delta?: string | null;
+  effective_date?: string | null;
+  settlement_date?: string | null;
+}
+
+export interface ActivityFill {
+  side?: string;
+  quantity?: string | null;
+  price?: string | null;
+  price_currency?: string | null;
+  multiplier?: string | null;
+  execution_id?: string | null;
+  order_id?: string | null;
+}
+
+export interface ActivitySource {
+  raw_record_id?: string;
+  source: string;
+  namespace: string;
+  key: string;
+  role: string;
+  match_method?: string;
+}
+
+export interface AccountActivity {
+  id: string;
+  account_id: number;
+  provider: string;
+  provider_account_id: string;
+  type: string;
+  subtype?: string | null;
+  status: string;
+  booking_status: string;
+  description?: string | null;
+  trade_date?: string | null;
+  settlement_date?: string | null;
+  occurred_at?: string | null;
+  revision: number;
+  legs: ActivityLeg[];
+  fill?: ActivityFill | null;
+  cash_effects_by_currency: Record<string, string>;
+  warnings: string[];
+  sources?: ActivitySource[];
+}
+
+export type ActivityRevision = AccountActivity;
+
+export interface ActivityRevisionPage {
+  items: ActivityRevision[];
+}
+
+export interface TransactionHistoryQuery {
+  account_ids?: number[];
+  provider?: string;
+  instrument_id?: number;
+  types?: string[];
+  from?: string;
+  to?: string;
+  status?: string;
+  currency?: string;
+  cursor?: string;
+  limit?: number;
+}
+
+export interface TransactionHistoryPage {
+  items: AccountActivity[];
+  next_cursor?: string | null;
+  coverage: HistoryCoverageItem[];
+  warnings: string[];
+  as_of: string;
+}
+
+export interface HistoryAccount {
+  id: number;
+  provider: string;
+  provider_account_id: string;
+  name: string;
+  archived_at?: string | null;
+}
+
+export interface HistoryCoverageItem {
+  account_id?: number;
+  provider?: string;
+  source_channel?: string;
+  data_type?: string;
+  scope_key?: string;
+  from_date?: string | null;
+  to_date?: string | null;
+  from?: string | null;
+  to?: string | null;
+  fetch_status?: string;
+  normalize_status?: string;
+  reconcile_status?: string;
+  last_checked_at?: string | null;
+  warning?: string;
+  [key: string]: unknown;
+}
+
+export interface HistoryCapability {
+  account_id?: number;
+  provider?: string;
+  supported?: boolean;
+  available?: boolean;
+  configured?: boolean;
+  supported_types?: string[];
+  sources?: string[];
+  granularity?: string;
+  backfill_support?: string | boolean;
+  reason?: string;
+  message?: string;
+  [key: string]: unknown;
+}
+
+export interface TransactionHistoryCoverage {
+  items: HistoryCoverageItem[];
+  capabilities: HistoryCapability[];
+  accounts: HistoryAccount[];
+  warnings?: string[];
+}
+
+export interface TransactionHistorySyncRequest {
+  account_ids?: number[];
+  connection_id?: number;
+  source?: 'gateway' | 'flex';
+  from?: string;
+  to?: string;
+}
+
+export interface TransactionHistoryJob {
+  id?: string;
+  job_id?: string;
+  status: string;
+  counts?: Record<string, number>;
+  error?: string | null;
+}
+
+function transactionHistoryPath(query: TransactionHistoryQuery = {}): string {
+  const params = new URLSearchParams();
+  if (query.account_ids?.length) params.set('account_ids', query.account_ids.join(','));
+  if (query.provider) params.set('provider', query.provider);
+  if (query.instrument_id != null) params.set('instrument_id', String(query.instrument_id));
+  if (query.types?.length) params.set('types', query.types.join(','));
+  if (query.from) params.set('from', query.from);
+  if (query.to) params.set('to', query.to);
+  if (query.status) params.set('status', query.status);
+  if (query.currency) params.set('currency', query.currency);
+  if (query.cursor) params.set('cursor', query.cursor);
+  if (query.limit != null) params.set('limit', String(query.limit));
+  const search = params.toString();
+  return `/api/v1/transactions${search ? `?${search}` : ''}`;
+}
+
 export interface Settings { [key: string]: unknown }
 
 export interface MobileSecuritySettings {
@@ -456,6 +619,16 @@ export const api = {
     cash: () => request<PortfolioCashResponse>('/api/v1/portfolio/cash'),
     sync: () => request<{ status: 'synced' }>('/api/v1/portfolio/sync', { method: 'POST' }),
     syncStatus: () => request<BrokerSyncStatus[]>('/api/v1/portfolio/sync-status'),
+  },
+  transactions: {
+    list: (query?: TransactionHistoryQuery, signal?: AbortSignal) => request<TransactionHistoryPage>(transactionHistoryPath(query), { signal }),
+    detail: (activityId: string, signal?: AbortSignal) => request<AccountActivity>(`/api/v1/transactions/${encodeURIComponent(activityId)}`, { signal }),
+    revisions: (activityId: string, signal?: AbortSignal) => request<ActivityRevisionPage>(`/api/v1/transactions/${encodeURIComponent(activityId)}/revisions`, { signal }),
+    coverage: (signal?: AbortSignal) => request<TransactionHistoryCoverage>('/api/v1/transaction-history/coverage', { signal }),
+    sync: (input: TransactionHistorySyncRequest = {}) => request<TransactionHistoryJob>('/api/v1/transaction-history/sync', {
+      method: 'POST', body: JSON.stringify(input),
+    }),
+    job: (jobId: string, signal?: AbortSignal) => request<TransactionHistoryJob>(`/api/v1/transaction-history/jobs/${encodeURIComponent(jobId)}`, { signal }),
   },
   brokers: {
     providers: () => request<BrokerProvider[]>('/api/v1/brokers'),
@@ -626,6 +799,20 @@ export function useAuthAPI() {
   const [configurationVersion, setConfigurationVersion] = useState(0);
 
   const refresh = useCallback(async () => {
+    if (!isAPIEnabled) {
+      setMode('disabled-dev');
+      setPrincipal({
+        user_id: 0,
+        workspace_id: 0,
+        name: 'Demo',
+        role: 'viewer',
+        source: 'disabled-dev',
+        permissions: ['view'],
+      });
+      setError(null);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const modeResult = await api.auth.mode();
