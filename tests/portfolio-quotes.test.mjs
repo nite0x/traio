@@ -15,13 +15,17 @@ const quote = (overrides = {}) => ({
   ...overrides,
 });
 
-test("IBKR missing daily PnL is filled for the shared overview/holdings model", () => {
+test("quotes refresh display prices without deriving daily PnL in the browser", () => {
   const original = snapshot([position()]);
   const result = applyPortfolioQuotes(original, [quote()]);
   assert.equal(result.positions[0].currentPrice, 71);
-  assert.equal(result.positions[0].performance.dayAmount, -12.5);
-  assert.equal(result.positions[0].performance.dayPercent, -0.7);
-  assert.deepEqual(result.positions[0].performance.dayQuote, { source: "yahoo", asOf: 1788998400, delayed: true });
+  assert.equal(result.positions[0].performance, original.positions[0].performance);
+  assert.equal(result.positions[0].performance.dayAmount, null);
+  assert.equal(result.positions[0].performance.dayPercent, null);
+  assert.equal(result.positions[0].performance.dayQuote, undefined);
+  assert.deepEqual(result.positions[0].quote, {
+    source: "yahoo", status: undefined, asOf: 1788998400, delayed: true,
+  });
   assert.equal(original.positions[0].currentPrice, 70);
   assert.equal(original.positions[0].performance.dayAmount, null);
   assert.equal(result.positions[0].marketValue, 1750);
@@ -39,10 +43,10 @@ test("broker daily PnL including a real zero takes precedence over an estimate",
   }
 });
 
-test("short position movement has the inverse PnL sign", () => {
+test("short positions also retain server-owned daily PnL", () => {
   const result = applyPortfolioQuotes(snapshot([position({ quantity: -25 })]), [quote()]).positions[0];
-  assert.equal(result.performance.dayAmount, 12.5);
-  assert.equal(result.performance.dayPercent, 0.7);
+  assert.equal(result.performance.dayAmount, null);
+  assert.equal(result.performance.dayPercent, null);
 });
 
 test("missing, mismatched, invalid quotes and derivatives retain broker data", () => {
@@ -54,7 +58,7 @@ test("missing, mismatched, invalid quotes and derivatives retain broker data", (
     [position({ currency: "GBP" }), [quote({ currency: "GBp" })]],
   ]) assert.equal(applyPortfolioQuotes(snapshot([p]), quotes).positions[0], p);
   const zero = applyPortfolioQuotes(snapshot([position()]), [quote({ change: 0, change_pct: 0 })]).positions[0];
-  assert.equal(zero.performance.dayAmount, 0);
+  assert.equal(zero.performance.dayAmount, null);
 });
 
 test("requests normalize/deduplicate symbols and exclude derivatives and invalid broker tickers", () => {
