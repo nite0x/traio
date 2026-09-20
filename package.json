@@ -12,6 +12,7 @@
     "build:web": "tsc && vite build --mode web",
     "build:desktop": "tauri build",
     "check": "tsc --noEmit",
+    "check:market-data": "node scripts/check-market-data.mjs",
     "preview": "vite preview",
     "tauri": "tauri"
   },

@@ -5,7 +5,9 @@ import {
   BrokerBadge, DataTable, EmptyState, ErrorState, LoadingState, MetricItem, Money,
   PageHeader, Percentage, PerformanceCell, SectionHeading, SegmentedAllocationBar, SummaryStrip,
 } from "../components/design-system";
+import PortfolioPerformanceCard from "./PortfolioPerformanceCard";
 import "./v2-pages.css";
+import "./OverviewPage.css";
 
 export default function OverviewPage() {
   const navigate = useNavigate();
@@ -33,6 +35,8 @@ export default function OverviewPage() {
         <MetricItem label="未实现盈亏" value={<Money value={summary.unrealizedPnl} signed />} hint={<Percentage value={summary.unrealizedPnlPercent} signed />} tone={unrealizedTone} />
         <MetricItem label="当日盈亏" value={<Money value={summary.dayPnl} signed />} hint={<Percentage value={summary.dayPnlPercent} signed />} tone={dayTone} />
       </SummaryStrip>
+
+      <PortfolioPerformanceCard baseCurrency={summary.baseCurrency} />
 
       <section className="page-section">
         <SectionHeading title="券商资产分布" meta={allocations.length > 1 ? `${allocations.length} 家券商` : undefined} />

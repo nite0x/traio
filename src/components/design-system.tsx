@@ -1,6 +1,7 @@
 import type { HTMLAttributes, ReactNode, TableHTMLAttributes } from "react";
 import { AlertCircle, Inbox, LoaderCircle, RefreshCw } from "lucide-react";
 import type { BrokerAllocation, BrokerId, MarketQuoteInfo, PositionPerformance } from "../domain/portfolio";
+import { marketSourceLabel, qualityLabels } from "../data/market-data";
 import { fmt } from "../utils/fmt";
 import "./design-system.css";
 
@@ -72,8 +73,8 @@ export function Percentage({ value, signed = false }: { value: number | null | u
 
 export function QuoteSource({ quote }: { quote?: MarketQuoteInfo }) {
   if (!quote) return null;
-  return <span className="text-3" title="Yahoo 常规交易时段报价；当日盈亏按当前持仓数量估算，不含当日交易及费用">
-    Yahoo{quote.delayed ? " · 延迟" : ""}{quote.asOf ? ` · ${fmt.dateTime(new Date(quote.asOf * 1000).toISOString())}` : ""}
+  return <span className="text-3" title="行情来源仅更新显示价格；市值、现金与收益均由服务端计算">
+    {marketSourceLabel(quote.source)}{quote.status ? ` · ${qualityLabels[quote.status]}` : ""}{quote.delayed ? " · 延迟" : ""}{quote.asOf ? ` · ${fmt.dateTime(new Date(quote.asOf * 1000).toISOString())}` : ""}
   </span>;
 }
 

@@ -9,6 +9,8 @@ import { demoHistory, demoQuote } from "../data/fixtures";
 import { isDemoMode } from "../platform";
 import { fmt } from "../utils/fmt";
 import { Spinner, Button, Segmented } from "../components/ui";
+import MarketDataMeta from "../components/MarketDataMeta";
+import { marketAttribution, marketDataErrorMessage, marketSourceLabel } from "../data/market-data";
 import StockTransactionHistory from "./StockTransactionHistory";
 import "./ChartPage.css";
 
@@ -258,6 +260,7 @@ export default function ChartPage() {
     data: history,
     isLoading,
     isError,
+    error,
     refetch,
     isFetching,
   } = useQuery({
@@ -347,10 +350,10 @@ export default function ChartPage() {
             <button
               className={`chart-mode-tab${mode === "yahoo" ? " chart-mode-tab--active" : ""}`}
               onClick={() => setMode("yahoo")}
-              title="Yahoo Finance 数据"
+              title="Traio 行情来源策略"
             >
               <BarChart2 size={13} />
-              {isDemoMode ? "演示" : "Yahoo"}
+              {isDemoMode ? "演示" : marketSourceLabel(history?.source)}
             </button>
             <button
               className={`chart-mode-tab${mode === "tv" ? " chart-mode-tab--active" : ""}`}
@@ -373,7 +376,7 @@ export default function ChartPage() {
             {(isLoading || isFetching) && candles.length === 0 && <Spinner />}
             {isError && (
               <div className="chart-error">
-                <span>获取 K 线数据失败</span>
+                <span>{marketDataErrorMessage(error)}</span>
                 <Button variant="default" size="sm" onClick={refreshHistory} disabled={isFetching}>重试</Button>
               </div>
             )}
@@ -384,6 +387,19 @@ export default function ChartPage() {
           </>
         )}
       </div>
+
+      {mode === "yahoo" && history && <div className="chart-source-panel">
+        <MarketDataMeta
+          source={history.source}
+          quality={history.status}
+          delayed={history.delayed}
+          asOf={history.as_of}
+          coverage={history.coverage}
+          attribution={marketAttribution(history.source, history.attribution)}
+          warnings={history.warnings}
+          compact
+        />
+      </div>}
 
       {/* Quote stats bar */}
       {quote && (

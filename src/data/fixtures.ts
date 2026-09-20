@@ -1,5 +1,5 @@
 import type { BrokerAccount, CashSnapshot, PortfolioSnapshot, TransactionRecord } from "../domain/portfolio";
-import type { HistoryResponse, Quote } from "../api/client";
+import type { AccountPerformancePoint, AccountPerformanceResponse, HistoryResponse, PerformanceFinality, PerformanceQuality, Quote } from "../api/client";
 
 const updatedAt = new Date(Date.now() - 2 * 60_000).toISOString();
 
@@ -82,6 +82,10 @@ export function demoQuote(symbol: string): Quote {
     high: last * 1.018,
     low: last * 0.982,
     delayed: false,
+    source: "broker",
+    status: "estimated",
+    as_of: Math.floor(Date.now() / 1000),
+    currency: "USD",
   };
 }
 
@@ -103,5 +107,65 @@ export function demoHistory(symbol: string, count = 72): HistoryResponse {
       volume: 18_000_000 + ((index * 7919 + seed * 101) % 20_000_000),
     };
   });
-  return { symbol: symbol.toUpperCase(), conid: 0, period: "demo", bar: "1d", candles };
+  return {
+    symbol: symbol.toUpperCase(), conid: 0, period: "demo", bar: "1d", candles,
+    source: "tiingo", status: "official", delayed: false,
+    as_of: new Date().toISOString(),
+    coverage: { status: "complete", available_points: candles.length, expected_points: candles.length },
+    attribution: "Data sourced by Tiingo",
+  };
 }
+
+function demoPerformancePoint(
+  date: string,
+  values: [number, number, number, number, number, number, number],
+  quality: PerformanceQuality,
+  finality: PerformanceFinality,
+  sourceMix: string[],
+): AccountPerformancePoint {
+  const [totalValue, cashValue, holdingsValue, externalCashFlow, dailyPnL, dailyReturn, cumulativeTWR] = values;
+  return {
+    date,
+    total_value: String(totalValue),
+    cash_value: String(cashValue),
+    holdings_value: String(holdingsValue),
+    external_cash_flow: String(externalCashFlow),
+    daily_pnl: String(dailyPnL),
+    daily_return: String(dailyReturn),
+    cumulative_twr: String(cumulativeTWR),
+    quality,
+    finality,
+    missing_prices: [],
+    missing_fx: [],
+    missing_cost_basis: [],
+    source_mix: sourceMix,
+    calculation_version: "demo-v1",
+  };
+}
+
+export const demoPerformance: AccountPerformanceResponse = {
+  account_id: 1,
+  base_currency: "USD",
+  retention_mode: "transient",
+  as_of: new Date().toISOString(),
+  coverage: {
+    status: "complete",
+    requested_from: "2026-09-12",
+    requested_to: "2026-09-20",
+    activity_from: "2026-09-12",
+    activity_to: "2026-09-20",
+    activity_windows: [{ source: "demo", from: "2026-09-12", to: "2026-09-20", fetch_status: "complete", normalize_status: "complete", reconcile_status: "passed" }],
+    recalculated_from: "2026-09-12",
+  },
+  calculation_version: "demo-v1",
+  activity_generation: 1,
+  points: [
+    demoPerformancePoint("2026-09-12", [1248800, 83200, 1165600, 0, 0, 0, 0], "official", "eod", ["tiingo"]),
+    demoPerformancePoint("2026-09-14", [1254310, 82900, 1171410, 0, 5510, 0.0044, 0.0044], "official", "eod", ["tiingo"]),
+    demoPerformancePoint("2026-09-15", [1261090, 86100, 1174990, 3000, 3780, 0.003, 0.0074], "official", "eod", ["tiingo"]),
+    demoPerformancePoint("2026-09-16", [1257760, 85420, 1172340, 0, -3330, -0.0026, 0.0048], "official", "eod", ["tiingo"]),
+    demoPerformancePoint("2026-09-17", [1270220, 85000, 1185220, 0, 12460, 0.0099, 0.0147], "official", "eod", ["tiingo"]),
+    demoPerformancePoint("2026-09-18", [1276518, 84420, 1192098, 0, 6298, 0.005, 0.0198], "official", "eod", ["tiingo"]),
+    demoPerformancePoint("2026-09-20", [1284930.45, 84020, 1200910.45, 0, 8412.2, 0.0066, 0.0265], "estimated", "intraday", ["broker"]),
+  ],
+};

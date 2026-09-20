@@ -75,6 +75,17 @@
 .performance-cell__line--negative b, .performance-cell__line--negative > span:last-child { color: var(--negative); }
 .performance-cell__line--muted b, .performance-cell__line--muted > span:last-child { color: var(--text-3); }
 
+.market-data-meta { display: grid; gap: 8px; min-width: 0; }
+.market-data-meta--compact { gap: 5px; }
+.market-data-meta__badges { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.market-data-badge { display: inline-flex; align-items: center; min-height: 24px; padding: 3px 8px; border-radius: 6px; background: var(--surface-2); color: var(--text-2); font-size: 10.5px; font-weight: 650; line-height: 1.2; }
+.market-data-badge--official, .market-data-badge--coverage-complete { color: var(--positive); background: var(--positive-soft); }
+.market-data-badge--provisional, .market-data-badge--partial, .market-data-badge--coverage-normalized, .market-data-badge--coverage-partial, .market-data-badge--warning { color: #7f520b; background: var(--warn-soft); }
+.market-data-badge--estimated, .market-data-badge--coverage-unknown { color: #356b95; background: rgba(53,107,149,.09); }
+.market-data-meta__time, .market-data-meta__attribution { color: var(--text-3); font-size: 10.5px; line-height: 1.5; }
+.market-data-meta__notice { margin: 0; padding: 8px 10px; border: 1px solid rgba(170,108,10,.2); border-radius: 7px; background: rgba(249,237,217,.48); color: #7f520b; font-size: 11px; line-height: 1.55; }
+.market-data-meta__attribution { margin: 0; }
+
 .weight-cell { display: flex; align-items: center; justify-content: flex-end; gap: 12px; white-space: nowrap; }
 .weight-track { width: 86px; height: 6px; border-radius: 99px; overflow: hidden; background: var(--surface-2); }
 .weight-track i { display: block; height: 100%; border-radius: inherit; background: var(--positive); }
