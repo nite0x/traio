@@ -20,6 +20,8 @@
 .broker-field { display: grid; gap: 8px; color: var(--text-2); font-size: 13px; }
 .broker-field .input, .broker-field select { width: 100%; box-sizing: border-box; font-size: 14px; padding: 10px 12px; min-height: 42px; border-radius: 7px; }
 .broker-field small, .broker-help { color: var(--text-2); font-size: 12px; line-height: 1.65; margin: 0; }
+.broker-check { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 13px; }
+.broker-check input { width: 16px; height: 16px; accent-color: var(--accent); }
 .broker-form .btn { min-height: 42px; }
 .broker-disclosure { border-top: 1px solid var(--border); margin-top: 24px; padding-top: 4px; }
 .broker-disclosure > summary { padding: 18px 0; cursor: pointer; font-size: 14px; font-weight: 600; }

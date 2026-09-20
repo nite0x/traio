@@ -20,6 +20,16 @@ export const fmt = {
     return `${sign}${absolute.toFixed(fractionDigits)}%`;
   },
 
+  ratioPercentage: (v?: number | null, signed = false) => {
+    if (v == null || Number.isNaN(v)) return "—";
+    return new Intl.NumberFormat("zh-CN", {
+      style: "percent",
+      minimumFractionDigits: 2,
+      maximumFractionDigits: Math.abs(v) > 0 && Math.abs(v) < 0.0001 ? 4 : 2,
+      signDisplay: signed ? "always" : "auto",
+    }).format(v).replace("-", "−");
+  },
+
   number: (v?: number | null, maximumFractionDigits = 2) => {
     if (v == null || Number.isNaN(v)) return "—";
     return new Intl.NumberFormat("zh-CN", { maximumFractionDigits }).format(v);

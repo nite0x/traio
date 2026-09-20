@@ -2,6 +2,7 @@ export type BrokerId = "ibkr" | "schwab" | "alpaca" | "unknown";
 
 export interface MarketQuoteInfo {
   source: string;
+  status?: "official" | "provisional" | "estimated";
   asOf?: number;
   delayed: boolean;
 }

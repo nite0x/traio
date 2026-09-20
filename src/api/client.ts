@@ -153,6 +153,7 @@ export interface Quote {
   low: number;
   delayed?: boolean;
   source?: string;
+  status?: MarketDataQuality;
   currency?: string;
   as_of?: number;
   market_state?: string;
@@ -457,6 +458,44 @@ export interface SaveAlpacaConfig {
   base_url: string;
 }
 
+export type MarketDataQuality = "official" | "provisional" | "estimated";
+export type MarketDataCoverageStatus = "complete" | "normalized" | "partial" | "unknown";
+
+export interface MarketDataCoverage {
+  status: MarketDataCoverageStatus;
+  from?: string;
+  to?: string;
+  expected_points?: number;
+  available_points?: number;
+  missing_prices?: string[];
+  missing_fx?: string[];
+}
+
+export interface TiingoConfig {
+  scope: string;
+  available: boolean;
+  token_configured: boolean;
+  enabled: boolean;
+  base_url: string;
+  license_mode: "transient" | "licensed_persistence";
+  last_verified_at?: string;
+}
+
+export interface SaveTiingoConfig {
+  // Omit api_token to preserve the saved credential. The API never returns it.
+  api_token?: string;
+  base_url?: string;
+  enabled?: boolean;
+  license_mode?: "transient" | "licensed_persistence";
+}
+
+export interface TiingoTestResult {
+  connected: boolean;
+  status: "connected" | "not_configured" | "unauthorized" | "rate_limited" | "unavailable";
+  checked_at?: string;
+  error_code?: string;
+}
+
 export type BrokerSyncDataType =
   | "accounts"
   | "account_details"
@@ -500,9 +539,67 @@ export interface HistoryResponse {
   symbol: string;
   conid?: number;
   source?: string;
+  status?: MarketDataQuality;
+  delayed?: boolean;
+  as_of?: string | number;
+  coverage?: MarketDataCoverage;
+  attribution?: string;
+  warnings?: string[];
   period: string;
   bar: string;
   candles: Candle[];
+}
+
+export type DecimalString = string;
+export type PerformanceFinality = "eod" | "intraday";
+export type PerformanceQuality = "official" | "partial" | "estimated";
+
+export interface PerformanceCoverageWindow {
+  source: string;
+  from: string;
+  to: string;
+  fetch_status: string;
+  normalize_status: string;
+  reconcile_status: string;
+}
+
+export interface PerformanceCoverage {
+  status: MarketDataCoverageStatus;
+  requested_from: string;
+  requested_to: string;
+  activity_from?: string;
+  activity_to?: string;
+  activity_windows: PerformanceCoverageWindow[];
+  recalculated_from: string;
+}
+
+export interface AccountPerformancePoint {
+  date: string;
+  total_value: DecimalString | null;
+  cash_value: DecimalString | null;
+  holdings_value: DecimalString | null;
+  external_cash_flow: DecimalString | null;
+  daily_pnl: DecimalString | null;
+  daily_return: DecimalString | null; // decimal ratio: "0.012" = 1.2%
+  cumulative_twr: DecimalString | null;
+  quality: PerformanceQuality;
+  finality: PerformanceFinality;
+  missing_prices: string[];
+  missing_fx: string[];
+  missing_cost_basis: string[];
+  source_mix: string[];
+  calculation_version: string;
+}
+
+export interface AccountPerformanceResponse {
+  account_id: number;
+  base_currency: string;
+  retention_mode: "transient" | "licensed_persistence";
+  as_of: string;
+  points: AccountPerformancePoint[];
+  coverage: PerformanceCoverage;
+  calculation_version: string;
+  activity_generation: number;
 }
 
 // ── API calls ─────────────────────────────────────────────────────────────
@@ -603,6 +700,23 @@ export const api = {
     status: () => request<AlpacaStatus>("/api/v1/alpaca/status"),
   },
 
+  marketData: {
+    tiingo: {
+      config: () => request<TiingoConfig>("/api/v1/market-data/providers/tiingo"),
+      saveConfig: (input: SaveTiingoConfig) =>
+        request<TiingoConfig>("/api/v1/market-data/providers/tiingo", {
+          method: "PUT",
+          body: JSON.stringify(input),
+        }),
+      test: (input: SaveTiingoConfig = {}) =>
+        request<TiingoTestResult>("/api/v1/market-data/providers/tiingo/test", {
+          method: "POST",
+          body: JSON.stringify(input),
+        }),
+      remove: () => request<void>("/api/v1/market-data/providers/tiingo", { method: "DELETE" }),
+    },
+  },
+
   instruments: {
     search: (q: string) =>
       request<WatchlistItem[]>(`/api/v1/instruments/search?q=${encodeURIComponent(q)}`),
@@ -612,6 +726,27 @@ export const api = {
     overview: () => request<PortfolioOverviewResponse>("/api/v1/portfolio/overview"),
     positions: () => request<PortfolioAggregatedPosition[]>("/api/v1/portfolio/positions"),
     cash: () => request<PortfolioCashResponse>("/api/v1/portfolio/cash"),
+  },
+
+  performance: {
+    daily: (accountId: number, query: { from?: string; to?: string; base_currency?: string } = {}, signal?: AbortSignal) => {
+      const params = new URLSearchParams();
+      Object.entries(query).forEach(([key, value]) => { if (value) params.set(key, value); });
+      const suffix = params.size ? `?${params}` : "";
+      return request<AccountPerformanceResponse>(
+        `/api/v1/performance/accounts/${accountId}/daily${suffix}`,
+        { signal, cache: "no-store" },
+      );
+    },
+    recalculate: (accountId: number, query: { from?: string; to?: string; base_currency?: string } = {}) => {
+      const params = new URLSearchParams();
+      Object.entries(query).forEach(([key, value]) => { if (value) params.set(key, value); });
+      const suffix = params.size ? `?${params}` : "";
+      return request<AccountPerformanceResponse>(
+        `/api/v1/performance/accounts/${accountId}/recalculate${suffix}`,
+        { method: "POST" },
+      );
+    },
   },
 
   brokers: {

@@ -26,8 +26,9 @@ export async function fetchPortfolioQuotes(symbols: string[], fetchQuotes: (symb
   return successes.flatMap((result) => result.value);
 }
 
-// Keep broker accounting totals intact. Public quotes update the displayed price
-// and estimate daily holding movement only when the broker omits daily PnL.
+// Keep every accounting and performance value from the server intact. Quotes may
+// refresh the displayed unit price, but the browser never derives market value,
+// daily PnL, cost, cash, or returns from them.
 export function applyPortfolioQuotes(snapshot: PortfolioSnapshot, quotes: Quote[]): PortfolioSnapshot {
   const bySymbol = new Map(quotes.map((quote) => [quote.symbol.trim().toUpperCase(), quote]));
   return {
@@ -35,21 +36,13 @@ export function applyPortfolioQuotes(snapshot: PortfolioSnapshot, quotes: Quote[
     positions: snapshot.positions.map((position) => {
       const symbol = quoteSymbol(position);
       const quote = symbol ? bySymbol.get(symbol) : undefined;
-      if (!quote || quote.source !== "yahoo" || quote.currency !== position.currency ||
+      if (!quote || quote.currency !== position.currency ||
         !Number.isFinite(quote.last) || quote.last <= 0) return position;
-      const info = { source: quote.source, asOf: quote.as_of, delayed: quote.delayed ?? false };
-      const estimate = position.performance.dayAmount == null && position.quantity !== 0 &&
-        Number.isFinite(position.quantity) && Number.isFinite(quote.change) && Number.isFinite(quote.change_pct);
+      const info = { source: quote.source || "unknown", status: quote.status, asOf: quote.as_of, delayed: quote.delayed ?? false };
       return {
         ...position,
         currentPrice: quote.last,
         quote: info,
-        performance: estimate ? {
-          ...position.performance,
-          dayAmount: quote.change * position.quantity,
-          dayPercent: quote.change_pct * Math.sign(position.quantity),
-          dayQuote: info,
-        } : position.performance,
       };
     }),
   };
