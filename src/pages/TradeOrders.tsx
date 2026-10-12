@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, type BrokerOrder } from "../api/client";
 import { orderStatusLabel, orderTypeLabels } from "../data/order-entry";
 
-export default function TradeOrders({ connectionId, accountId, canTrade, paused, revision }: { connectionId: number; accountId: string; canTrade: boolean; paused: boolean; revision: number }) {
+export default function TradeOrders({ connectionId, accountId, canTrade, paused, revision, provider = "IBKR" }: { connectionId: number; accountId: string; canTrade: boolean; paused: boolean; revision: number; provider?: string }) {
   const [confirm, setConfirm] = useState<BrokerOrder>();
   const [canceling, setCanceling] = useState(false);
   const [message, setMessage] = useState("");
@@ -21,7 +21,7 @@ export default function TradeOrders({ connectionId, accountId, canTrade, paused,
     finally { lock.current = false; setCanceling(false); }
   };
   return <section className="trade-orders" aria-label="券商订单">
-    <header><div><h2>当前账户订单</h2><p>IBKR 当前会话可见订单 · 每 10 秒更新</p></div><button className="button-v2" disabled={paused || query.isFetching || !accountId} onClick={() => void query.refetch()}>刷新状态</button></header>
+    <header><div><h2>当前账户订单</h2><p>{provider} 可见订单 · 每 10 秒更新</p></div><button className="button-v2" disabled={paused || query.isFetching || !accountId} onClick={() => void query.refetch()}>刷新状态</button></header>
     {message && <p role="status" className="order-helper">{message}</p>}
     {query.isError && <p role="alert" className="order-error">订单读取失败：{query.error.message}</p>}
     {paused && <p className="impact-note">请先处理待确认订单，完成后继续刷新。</p>}

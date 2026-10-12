@@ -10,7 +10,7 @@ export const activityLabels: Record<string, string> = {
 export const historyStatusLabels: Record<string, string> = {
   effective: "有效", voided: "已撤销", needs_review: "待核对", unsupported: "尚未支持", provisional: "待确认", booked: "已记账",
   queued: "排队中", running: "同步中", succeeded: "已完成", partial: "部分完成", retry_wait: "等待重试", needs_action: "需要处理", failed: "失败", cancelled: "已取消",
-  complete: "完整", unknown: "未知", pending: "待处理", open: "待处理", resolved: "已解决", passed: "已核对", mismatch: "存在差异", not_checked: "未核对", fetched: "已获取", parsed: "已解析",
+  complete: "完整", observed: "已获取，未确认完整", unknown: "未知", pending: "待处理", open: "待处理", resolved: "已解决", passed: "已核对", mismatch: "存在差异", not_checked: "未核对", fetched: "已获取", parsed: "已解析",
 };
 export const historyLabel = (value?: string) => value ? historyStatusLabels[value] ?? value : "未知";
 

@@ -9,6 +9,10 @@ export function isIBKRTradingConnection(connection: Pick<BrokerConnection, "prov
     && !(typeof connectionType === "string" && connectionType.trim() === "flex");
 }
 
+export function isTradingConnection(connection: Pick<BrokerConnection, "provider_code" | "enabled" | "config">): boolean {
+  return isIBKRTradingConnection(connection) || connection.enabled && ["SCHWAB", "ALPACA"].includes(connection.provider_code.toUpperCase());
+}
+
 export const orderTypeLabels: Record<TradeOrderType, string> = { market: "市价", limit: "限价", stop: "止损", stop_limit: "止损限价" };
 export function orderStatusLabel(status: string): string {
   return ({ open: "已受理 / 待成交", pending_cancel: "撤单处理中", filled: "已成交", canceled: "已撤销", rejected: "已拒绝 / 非活跃", confirmation_required: "等待风险确认", not_submitted: "未提交", unknown: "状态待确认" } as Record<string,string>)[status] ?? (status || "状态待确认");
@@ -24,8 +28,8 @@ export interface OrderDraft {
 }
 export const emptyOrderDraft: OrderDraft = { side: "buy", orderType: "limit", quantity: "", limitPrice: "", stopPrice: "", timeInForce: "day", extendedHours: false };
 export function orderValidation(draft: OrderDraft, account?: TradingAccount, instrument?: TradingInstrument): string {
-  if (!account) return "请选择可交易的 IBKR 账户";
-  if (!instrument || instrument.sec_type !== "STK" || !instrument.currency || instrument.conid <= 0) return "请搜索并选择 IBKR 股票或 ETF 合约";
+  if (!account) return "请选择可交易的券商账户";
+  if (!instrument || instrument.sec_type !== "STK" || !instrument.currency || instrument.conid <= 0) return "请搜索并选择股票或 ETF";
   const quantity = Number(draft.quantity);
   if (!Number.isFinite(quantity) || quantity <= 0) return "请输入有效的交易数量";
   if (!account.supports_fractions && !Number.isInteger(quantity)) return "该账户仅支持整数股";

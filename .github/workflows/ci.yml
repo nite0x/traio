@@ -42,6 +42,8 @@ jobs:
           rustup default stable
       - run: npm ci
         working-directory: traio-web
+      - run: npm run test:packaging
+        working-directory: traio-web
       - run: make check TRAIO_BACKEND_DIR=../traio
         working-directory: traio-web
 

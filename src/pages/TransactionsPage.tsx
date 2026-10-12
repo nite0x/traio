@@ -29,7 +29,7 @@ export default function TransactionsPage() {
   const transactions = useTransactions(filters);
   const accounts = useQuery({ queryKey: ["transaction-history", "accounts"], queryFn: api.history.accounts, enabled: !isDemoMode });
   const coverage = useQuery({ queryKey: ["transaction-history", "coverage"], queryFn: api.history.coverage, enabled: !isDemoMode });
-  const connections = useQuery({ queryKey: ["broker-connections", "IBKR", "history-sync"], queryFn: () => api.brokers.connections("IBKR"), enabled: !isDemoMode });
+  const connections = useQuery({ queryKey: ["broker-connections", "history-sync"], queryFn: () => api.brokers.connections(), enabled: !isDemoMode });
   const job = useQuery({ queryKey: ["transaction-history", "job", jobID], queryFn: () => api.history.job(jobID), enabled: !!jobID,
     refetchInterval: (query) => ["queued", "running", "retry_wait"].includes(query.state.data?.status ?? "queued") ? 2000 : false });
   const previousJob = useRef("");
@@ -40,9 +40,14 @@ export default function TransactionsPage() {
     void queryClient.invalidateQueries({ queryKey: ["transaction-history", "coverage"] });
     void queryClient.invalidateQueries({ queryKey: ["transaction-history", "issues"] });
   }, [job.data, queryClient]);
-  const ibkrConnections = (connections.data ?? []).filter((connection) => connection.enabled && connection.provider_code.toUpperCase() === "IBKR");
-  const effectiveConnectionID = connectionID || (ibkrConnections.length === 1 ? String(ibkrConnections[0].id) : "");
-  const sync = useMutation({ mutationFn: () => api.history.sync({ source, ...(effectiveConnectionID ? { connection_id: Number(effectiveConnectionID) } : {}), ...(filters.account_ids ? { account_ids: filters.account_ids.split(",").map(Number) } : {}), ...(filters.from ? { from: filters.from } : {}), ...(filters.to ? { to: filters.to } : {}) }), onSuccess: (result) => setJobID(result.job_id) });
+  const selectedAccount = accounts.data?.items.find((item) => String(item.id) === filters.account_ids);
+  const eligibleConnections = (connections.data ?? []).filter((connection) => connection.enabled && ["IBKR", "SCHWAB", "ALPACA"].includes(connection.provider_code.toUpperCase()) && (!selectedAccount || selectedAccount.provider.toUpperCase() === connection.provider_code.toUpperCase()));
+  const effectiveConnectionID = eligibleConnections.some((connection) => String(connection.id) === connectionID) ? connectionID : eligibleConnections.length === 1 ? String(eligibleConnections[0].id) : "";
+  const selectedConnection = eligibleConnections.find((connection) => String(connection.id) === effectiveConnectionID);
+  const provider = selectedConnection?.provider_code.toUpperCase();
+  const effectiveSource = provider === "SCHWAB" ? "schwab" : provider === "ALPACA" ? "alpaca" : source;
+  const sync = useMutation({ mutationFn: () => api.history.sync({ source: effectiveSource, ...(effectiveConnectionID ? { connection_id: Number(effectiveConnectionID) } : {}), ...(filters.account_ids ? { account_ids: filters.account_ids.split(",").map(Number) } : {}), ...(filters.from ? { from: filters.from } : {}), ...(filters.to ? { to: filters.to } : {}) }), onSuccess: (result) => setJobID(result.job_id) });
+  const autoSync = useMutation({ mutationFn: () => api.history.saveConfig(Number(effectiveConnectionID), { activity_history_enabled: selectedConnection?.config.activity_history_enabled !== true }), onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ["broker-connections", "history-sync"] }); } });
   const updateFilter = (key: keyof ActivityFilters, value: string) => setFilters((current) => ({ ...current, [key]: value || undefined }));
   const rows = transactions.data?.pages.flatMap((page) => page.items) ?? [];
   const stale = transactions.error instanceof APIError && (transactions.error.code === "history_cursor_stale" || transactions.error.message.includes("history_cursor_stale"));
@@ -83,8 +88,9 @@ export default function TransactionsPage() {
     {!isDemoMode && <section className="page-section">
       <h2>历史同步</h2>
       <p className="history-muted">列表刷新只读取已保存数据。同步会获取券商记录；筛选的账户和日期用于本次同步范围。</p>
-      {auth.can("broker.sync") && <div className="history-actions"><label>IBKR 连接<select value={effectiveConnectionID} onChange={(e) => setConnectionID(e.target.value)} disabled={connections.isPending}><option value="">{ibkrConnections.length > 1 ? "请选择连接" : "自动选择"}</option>{ibkrConnections.map((connection) => <option key={connection.id} value={connection.id}>{connection.name || connection.connection_key} · #{connection.id}</option>)}</select></label><label>数据源<select value={source} onChange={(e) => setSource(e.target.value)}><option value="gateway">Gateway 近期成交</option><option value="flex">Flex 活动报表</option></select></label><button className="button-v2 button-v2--primary" disabled={busy || ibkrConnections.length > 1 && !effectiveConnectionID || !!filters.from && !!filters.to && filters.from > filters.to} onClick={() => sync.mutate()}>{busy ? "任务处理中…" : "同步所选范围"}</button></div>}
-      {connections.isError && <DataWarnings warnings={["IBKR 连接读取失败，无法确定同步目标。"]} />}
+      {auth.can("broker.sync") && <div className="history-actions"><label>券商连接<select value={effectiveConnectionID} onChange={(e) => setConnectionID(e.target.value)} disabled={connections.isPending}><option value="">{eligibleConnections.length > 1 ? "请选择连接" : "无可用连接"}</option>{eligibleConnections.map((connection) => <option key={connection.id} value={connection.id}>{connection.provider_code} · {connection.name || connection.connection_key} · #{connection.id}</option>)}</select></label><label>数据源<select value={effectiveSource} onChange={(e) => setSource(e.target.value)} disabled={provider !== "IBKR"}><option value={provider === "SCHWAB" ? "schwab" : provider === "ALPACA" ? "alpaca" : "gateway"}>{provider === "SCHWAB" ? "Schwab 账户流水" : provider === "ALPACA" ? "Alpaca 账户活动" : "Gateway 近期成交"}</option>{provider === "IBKR" && <option value="flex">Flex 活动报表</option>}</select></label><button className="button-v2 button-v2--primary" disabled={busy || !effectiveConnectionID || !!filters.from && !!filters.to && filters.from > filters.to} onClick={() => sync.mutate()}>{busy ? "任务处理中…" : "同步所选范围"}</button></div>}
+      {auth.can("broker.manage") && (provider === "SCHWAB" || provider === "ALPACA") && <div className="history-actions"><label><input type="checkbox" checked={selectedConnection?.config.activity_history_enabled === true} disabled={autoSync.isPending} onChange={() => autoSync.mutate()} /> 每天自动补充最近 7 天流水</label>{autoSync.isError && <span role="alert">自动同步设置保存失败</span>}</div>}
+      {connections.isError && <DataWarnings warnings={["券商连接读取失败，无法确定同步目标。"]} />}
       {sync.isError && <ErrorState error={sync.error} />}
       {job.isError && <ErrorState error={job.error} onRetry={() => void job.refetch()} />}
       {job.data && <div className="history-notice" role="status">同步任务：{historyLabel(job.data.status)}{Object.entries(job.data.counts ?? {}).map(([key, value]) => <span key={key}> · {key} {value}</span>)}{(job.data.error || job.data.error_message) && <p>{job.data.error || job.data.error_message}</p>}</div>}

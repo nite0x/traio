@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { emptyOrderDraft, isIBKRTradingConnection, makeOrderRequest, orderValidation, orderStatusLabel } from "../src/data/order-entry.ts";
+import { emptyOrderDraft, isIBKRTradingConnection, isTradingConnection, makeOrderRequest, orderValidation, orderStatusLabel } from "../src/data/order-entry.ts";
 
 test("both Manager-imported interactive IBKR Gateways remain available for trading", () => {
   const primary = { id: 15, provider_code: "IBKR", enabled: true, auth_type: "interactive", status: "connected", config: { gateway_id: "primary" } };
@@ -10,6 +10,16 @@ test("both Manager-imported interactive IBKR Gateways remain available for tradi
   assert.deepEqual(connections.filter(isIBKRTradingConnection).map((c) => c.id), [15, 46]);
   assert.equal(isIBKRTradingConnection({ ...flex, config: { connection_type: " flex " } }), false);
   assert.equal(isIBKRTradingConnection({ ...primary, status: "disconnected" }), true);
+});
+test("Schwab and Alpaca connections appear alongside interactive IBKR connections", () => {
+  const connections = [
+    { id: 1, provider_code: "IBKR", enabled: true, config: { connection_type: "flex" } },
+    { id: 2, provider_code: "IBKR", enabled: true, config: {} },
+    { id: 3, provider_code: "SCHWAB", enabled: true, config: {} },
+    { id: 4, provider_code: "ALPACA", enabled: true, config: {} },
+    { id: 5, provider_code: "ALPACA", enabled: false, config: {} },
+  ];
+  assert.deepEqual(connections.filter(isTradingConnection).map((connection) => connection.id), [2, 3, 4]);
 });
 const account = { id: "DU1", supports_fractions: false };
 const instrument = { conid: 265598, symbol: "AAPL", currency: "USD", sec_type: "STK" };

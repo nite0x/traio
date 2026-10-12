@@ -813,7 +813,7 @@ export const api = {
     import: (id: string) => request<HistoryImport>(`/api/v1/transaction-history/imports/${encodeURIComponent(id)}`),
     commit: (id: string) => request<{ job_id: string; status: string }>(`/api/v1/transaction-history/imports/${encodeURIComponent(id)}/commit`, { method: "POST" }),
     resolve: (id: string, input: { action: string; target_activity_id?: string }) => request<void>(`/api/v1/transaction-history/issues/${encodeURIComponent(id)}/resolve`, { method: "POST", body: JSON.stringify(input) }),
-    saveConfig: (id: number, input: HistoryConfig) => request<BrokerConnection>(`/api/v1/broker-connections/${id}/history-config`, { method: "PUT", body: JSON.stringify(input) }),
+    saveConfig: (id: number, input: Partial<HistoryConfig>) => request<BrokerConnection>(`/api/v1/broker-connections/${id}/history-config`, { method: "PUT", body: JSON.stringify(input) }),
   },
 
   trading: {

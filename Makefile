@@ -1,10 +1,8 @@
-.PHONY: deps build-sidecar dev build check
+.PHONY: deps build-sidecar download-sidecar dev build build-local check
 
 TRAIO_BACKEND_DIR ?= ../traio
-BACKEND_DIR := $(abspath $(TRAIO_BACKEND_DIR))
-TAURI_BIN_DIR := $(CURDIR)/src-tauri/binaries
-RUST_TARGET := $(shell rustc -vV | sed -n 's/^host: //p')
-SIDECAR := $(TAURI_BIN_DIR)/traio-server-$(RUST_TARGET)
+export TRAIO_BACKEND_DIR
+export CORE_VERSION
 
 deps:
 	npm ci
@@ -12,15 +10,19 @@ deps:
 # Compile the Go backend from its independent repository using the filename
 # convention required by Tauri's externalBin support.
 build-sidecar:
-	@test -f "$(BACKEND_DIR)/go.mod" || (echo "Traio backend not found at $(BACKEND_DIR). Set TRAIO_BACKEND_DIR=/path/to/traio"; exit 1)
-	@mkdir -p "$(TAURI_BIN_DIR)"
-	cd "$(BACKEND_DIR)" && CGO_ENABLED=0 go build -o "$(SIDECAR)" ./cmd/server
+	node scripts/desktop.mjs prepare --local
 
-dev: build-sidecar
-	npm run tauri dev
+download-sidecar:
+	npm run prepare:core
 
-build: build-sidecar
-	npm run tauri build
+dev:
+	npm run dev:desktop
+
+build:
+	npm run build:desktop
+
+build-local:
+	npm run build:desktop:local
 
 check: build-sidecar
 	npm run build

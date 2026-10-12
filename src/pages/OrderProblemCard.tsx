@@ -8,6 +8,6 @@ export default function OrderProblemCard({ problem, uncertain = false, onEdit }:
     <p>{notice.summary}</p>
     {!!notice.metrics.length && <dl>{notice.metrics.map((metric) => <div key={metric.label}><dt>{metric.label}</dt><dd>{metric.value}</dd></div>)}</dl>}
     {notice.action && <p className="trade-problem-action">{notice.action}</p>}
-    <div className="trade-problem-footer"><details><summary>查看 IBKR 原始提示</summary><p>{notice.raw}</p></details>{onEdit && !uncertain && <button type="button" className="button-v2" onClick={onEdit}>修改订单</button>}</div>
+    <div className="trade-problem-footer"><details><summary>查看{problem.provider || "IBKR"}原始提示</summary><p>{notice.raw}</p></details>{onEdit && !uncertain && <button type="button" className="button-v2" onClick={onEdit}>修改订单</button>}</div>
   </section>;
 }
