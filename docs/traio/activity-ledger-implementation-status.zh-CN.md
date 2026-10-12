@@ -2,6 +2,8 @@
 
 日期：2026-09-14。范围：Traio Core、traio-web、traio-app。当前为本地实现与合成数据验证，尚未部署或进行授权真实 IBKR 账户对账。
 
+后续更新：2026-09-18 增加 Schwab 与 Alpaca 的 API 活动导入；其范围与未验收项见 [单独记录](schwab-alpaca-history-import.zh-CN.md)。以下内容保留为 9 月 14 日的 IBKR 阶段快照。
+
 ## 已交付
 
 | 范围 | 实现 |

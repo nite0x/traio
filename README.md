@@ -18,6 +18,8 @@
 - [行情来源、Tiingo BYO 授权、收益曲线运维与验收](docs/traio/market-data-authorization-operations-acceptance.zh-CN.md)
 - [行情与日度收益 Core-Web API 契约及端到端验收](docs/traio/market-data-performance-api-contract.zh-CN.md)
 - [账户活动与交易历史完整实施计划](docs/traio/activity-ledger-implementation-plan.zh-CN.md)
+- [Schwab 与 Alpaca 交易历史导入](docs/traio/schwab-alpaca-history-import.zh-CN.md)
+- [嘉信与 Alpaca 下单接入](docs/traio/schwab-alpaca-order-entry.zh-CN.md)
 - [IBKR Flex Query 配置指南](docs/traio/ibkr-flex-query-configuration.zh-CN.md)
 - [IBKR Gateway Manager 使用与运维手册](docs/traio/ibkr-gateway-management.md)
 - [数据库结构](docs/traio/database-schema.md)
