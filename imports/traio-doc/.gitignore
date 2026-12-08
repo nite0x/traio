@@ -1,0 +1,6 @@
+.DS_Store
+
+# Local editors and code intelligence
+.codegraph/
+.cursor/
+.idea/
