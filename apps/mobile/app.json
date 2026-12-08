@@ -1,0 +1,32 @@
+{
+  "expo": {
+    "name": "Traio",
+    "slug": "traio",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#F6F5F2",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "app.traio.mobile"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#625BEF",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "app.traio.mobile"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-font",
+      "expo-secure-store"
+    ]
+  }
+}
