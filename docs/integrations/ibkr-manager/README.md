@@ -9,6 +9,6 @@
 - [开发、验证与发布](releasing.md)
 - [会话生命周期计划](session-lifecycle-plan.zh-CN.md)
 - [历史 Railway 部署记录](railway-deployment.zh-CN.md)
-- [开源发布准备验收](../../artifacts/ibkr-manager/open-source-release/2026-09-09-review.md)
+- [开源发布准备验收](../../../artifacts/ibkr-manager/open-source-release/2026-09-09-review.md)
 
 历史部署记录描述当时的环境；当前安装流程以本地 HTTPS 和实例创建文档为准。

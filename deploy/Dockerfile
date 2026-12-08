@@ -6,18 +6,16 @@ ARG GO_VERSION=1.26
 FROM node:${NODE_VERSION}-bookworm-slim AS web-build
 WORKDIR /src
 
-# "frontend" is the traio-web repository supplied as a BuildKit named
-# context: --build-context frontend=../traio-web
-COPY --from=frontend package.json package-lock.json ./
+COPY apps/web/package.json apps/web/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm \
     npm_config_fetch_retries=5 \
     npm_config_fetch_retry_mintimeout=20000 \
     npm_config_fetch_retry_maxtimeout=120000 \
     npm ci --no-audit --no-fund
 
-COPY --from=frontend index.html tsconfig.json tsconfig.node.json vite.config.ts ./
-COPY --from=frontend public ./public
-COPY --from=frontend src ./src
+COPY apps/web/index.html apps/web/tsconfig.json apps/web/tsconfig.node.json apps/web/vite.config.ts ./
+COPY apps/web/public ./public
+COPY apps/web/src ./src
 
 # An empty API base makes browser requests same-origin. Explicitly disable the
 # desktop repository's demo fallback so the packaged UI uses the real API.
@@ -26,10 +24,10 @@ RUN VITE_API_BASE= VITE_DEMO_MODE=false npm run build:web
 FROM golang:${GO_VERSION}-bookworm AS server-build
 WORKDIR /src
 
-COPY go.mod go.sum ./
+COPY core/go.mod core/go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 
-COPY . .
+COPY core/ .
 ARG TARGETOS=linux
 ARG TARGETARCH=amd64
 RUN --mount=type=cache,target=/go/pkg/mod \
@@ -38,6 +36,8 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     go build -trimpath -ldflags="-s -w" -o /out/traio-server ./cmd/server
 
 FROM debian:bookworm-slim AS runtime
+ARG SOURCE_COMMIT=unknown
+LABEL org.opencontainers.image.revision=$SOURCE_COMMIT
 
 RUN apt-get update \
     && apt-get install --no-install-recommends -y \

@@ -1,13 +1,13 @@
 .PHONY: deps build-sidecar download-sidecar dev build build-local check
 
-TRAIO_BACKEND_DIR ?= ../traio
+TRAIO_BACKEND_DIR ?= ../../core
 export TRAIO_BACKEND_DIR
 export CORE_VERSION
 
 deps:
 	npm ci
 
-# Compile the Go backend from its independent repository using the filename
+# Compile the Go backend from the monorepo Core directory using the filename
 # convention required by Tauri's externalBin support.
 build-sidecar:
 	node scripts/desktop.mjs prepare --local

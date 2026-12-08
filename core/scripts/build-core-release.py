@@ -35,7 +35,7 @@ def main():
     args = parser.parse_args()
     if not VERSION.fullmatch(args.version):
         parser.error("version must be a vX.Y.Z tag, optionally with a prerelease suffix")
-    dirty = bool(output("git", "status", "--porcelain"))
+    dirty = bool(output("git", "status", "--porcelain", "--", ":/"))
     if dirty and not args.allow_dirty:
         parser.error("release builds require a clean checkout")
     destination = Path(args.output).resolve()

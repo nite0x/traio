@@ -1,45 +1,136 @@
 name: CI
-
 on:
   push:
+    branches: ['**']
   pull_request:
   workflow_dispatch:
   schedule:
-    - cron: "17 2 * * 1"
-
+    - cron: '31 2 * * 2'
 permissions:
   contents: read
-
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
-
 jobs:
-  test:
+  scope:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    outputs:
+      core: ${{ steps.scope.outputs.core }}
+      web: ${{ steps.scope.outputs.web }}
+      mobile: ${{ steps.scope.outputs.mobile }}
+      desktop: ${{ steps.scope.outputs.desktop }}
+      docker: ${{ steps.scope.outputs.docker }}
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if [[ "$EVENT" == schedule || "$EVENT" == workflow_dispatch ]]; then
+            python3 scripts/ci-scope.py
+          else
+            python3 scripts/ci-scope.py "$BASE" "$HEAD"
+          fi
+  core:
+    needs: scope
+    if: needs.scope.outputs.core == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
-          go-version-file: go.mod
-          cache: true
-      - run: go test ./...
-      - run: go vet ./...
-      - run: go build ./cmd/server ./cmd/mcp
-
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+      - run: make check-core build-core
+  web:
+    needs: scope
+    if: needs.scope.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: make deps-web check-web
+      - run: npm --prefix apps/web audit --audit-level=high
+  desktop:
+    needs: scope
+    if: needs.scope.outputs.desktop == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - run: rustup update stable && rustup default stable
+      - run: make deps-web check-desktop
+      - run: cargo install cargo-audit --locked --version 0.22.2
+      - run: cargo audit --file apps/web/src-tauri/Cargo.lock
+  mobile:
+    needs: scope
+    if: needs.scope.outputs.mobile == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - run: make deps-mobile check-mobile build-mobile-web
+      - run: npm --prefix apps/mobile audit --audit-level=high
+  docker:
+    needs: scope
+    if: needs.scope.outputs.docker == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -f deploy/Dockerfile -t traio-server:ci .
+      - run: docker build -f deploy/Dockerfile.railway -t traio-core:ci .
+      - name: Verify packaged server health
+        run: |
+          docker run -d --name traio-ci -p 127.0.0.1:8080:8080 -e TRAIO_AUTH_MODE=password -e TRAIO_BOOTSTRAP_ADMIN_USERNAME=ci -e TRAIO_BOOTSTRAP_ADMIN_PASSWORD=ci-test-password-only traio-server:ci
+          trap 'docker logs traio-ci; docker rm -f traio-ci' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail http://127.0.0.1:8080/health; then exit 0; fi
+            sleep 2
+          done
+          exit 1
   security:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-          cache: true
-      - name: Go vulnerability scan
+      - run: python3 scripts/check-doc-links.py
+      - run: docker run --rm --volume "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 dir --redact --no-banner /repo
+  required:
+    if: always()
+    needs: [scope, core, web, desktop, mobile, docker, security]
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs) }}
         run: |
-          go install golang.org/x/vuln/cmd/govulncheck@v1.7.0
-          "$(go env GOPATH)/bin/govulncheck" ./...
-      - name: Secret scan
-        run: docker run --rm --volume "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 dir --redact --no-banner /repo
+          python3 - <<'PYCODE'
+          import json, os
+          jobs = json.loads(os.environ['RESULTS'])
+          assert all(job['result'] in ('success', 'skipped') for job in jobs.values()), jobs
+          assert jobs['scope']['result'] == jobs['security']['result'] == 'success', jobs
+          PYCODE

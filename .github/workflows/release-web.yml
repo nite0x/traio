@@ -1,0 +1,68 @@
+name: Release web web assets
+on:
+  push:
+    tags: ['web/v*.*.*']
+permissions:
+  contents: read
+concurrency:
+  group: release-web-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Validate version
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          python3 - <<'PYCODE'
+          import json, os
+          version = json.load(open('apps/web/package.json'))["version"]
+          assert os.environ['RELEASE_TAG'] == 'web/v' + version
+          PYCODE
+      - run: npm ci
+        working-directory: apps/web
+      - run: npm run check
+        working-directory: apps/web
+      - run: npm run build:web
+        working-directory: apps/web
+      - run: |
+          python3 - <<'PYCODE'
+          import json, os
+          json.dump({'component': 'web', 'tag': os.environ['GITHUB_REF_NAME'], 'commit': os.environ['GITHUB_SHA']}, open('apps/web/dist/build-info.json', 'w'))
+          PYCODE
+          tar -czf web-web.tar.gz -C apps/web/dist .
+          sha256sum web-web.tar.gz > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-web
+          path: |
+            web-web.tar.gz
+            SHA256SUMS
+  publish:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-web
+          path: release
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          cd release
+          sha256sum --check SHA256SUMS
+          flags=(--latest=false)
+          if [[ "$RELEASE_TAG" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$RELEASE_TAG" ./* --verify-tag --title "$RELEASE_TAG" --generate-notes "${flags[@]}"

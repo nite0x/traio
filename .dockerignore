@@ -15,7 +15,7 @@ vendor
 *.db-*
 *.log
 *.pid
-*.lock
+
 
 
 .DS_Store
@@ -26,3 +26,16 @@ design
 ibkr-gateway
 ibkr-gateways
 third_party/clientportal.gw
+
+# Monorepo dependency caches and generated platform output
+**/node_modules
+**/target
+**/dist
+**/bin
+**/.vercel
+**/.expo
+**/.git
+**/.env
+**/.env.*
+**/src-tauri/binaries
+**/*.tsbuildinfo

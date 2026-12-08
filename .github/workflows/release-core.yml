@@ -21,7 +21,8 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-go@v6
         with:
-          go-version-file: go.mod
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
           cache: true
       - name: Validate tag
         env:
@@ -30,11 +31,13 @@ jobs:
           python3 -c 'import os, re; assert re.fullmatch(r"v\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?", os.environ["CORE_VERSION"]), "invalid Core release tag"'
           test "$(git rev-list -n 1 "$CORE_VERSION")" = "$(git rev-parse HEAD)"
       - run: go test ./...
+        working-directory: core
       - run: go vet ./...
+        working-directory: core
       - name: Build all six targets and checksums
         env:
           CORE_VERSION: ${{ github.ref_name }}
-        run: python3 scripts/build-core-release.py --version "$CORE_VERSION"
+        run: python3 core/scripts/build-core-release.py --version "$CORE_VERSION"
       - uses: actions/upload-artifact@v4
         with:
           name: core-release

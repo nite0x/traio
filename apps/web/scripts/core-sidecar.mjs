@@ -140,7 +140,7 @@ export async function prepareLocal({ directory, backendDirectory, target }) {
     const metadata = {
       schemaVersion: 1, source: "local", version: "local", target,
       commit: execFileSync("git", ["rev-parse", "HEAD"], { cwd: backendDirectory, encoding: "utf8" }).trim(),
-      sourceDirty: Boolean(execFileSync("git", ["status", "--porcelain"], { cwd: backendDirectory, encoding: "utf8" }).trim()),
+      sourceDirty: Boolean(execFileSync("git", ["status", "--porcelain", "--", ":/"], { cwd: backendDirectory, encoding: "utf8" }).trim()),
       sha256: sha256(bytes), size: bytes.length,
     };
     await install(directory, filename, bytes, metadata);

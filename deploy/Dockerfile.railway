@@ -5,15 +5,17 @@ ARG GO_VERSION=1.26
 FROM golang:${GO_VERSION}-bookworm AS build
 WORKDIR /src
 
-COPY go.mod go.sum ./
+COPY core/go.mod core/go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 
-COPY . .
+COPY core/ .
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/traio-server ./cmd/server
 
 FROM debian:bookworm-slim AS runtime
+ARG SOURCE_COMMIT=unknown
+LABEL org.opencontainers.image.revision=$SOURCE_COMMIT
 
 RUN apt-get update \
     && apt-get install --no-install-recommends -y ca-certificates curl \

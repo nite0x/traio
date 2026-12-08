@@ -387,7 +387,7 @@ R1 必须具备：
 - [现有券商账户模型](broker-data-model.md)
 - [现有账户同步架构](broker-sync.md)
 - [统一资产身份](instrument-identity.md)
-- [App 服务端需求](../traio-app/server-api-requirements.md)
+- [App 服务端需求](../mobile/server-api-requirements.md)
 - [IBKR Transaction History](https://www.interactivebrokers.com/docs/web-api/v1/endpoints/portfolio-analyst/transaction-history)
 - [IBKR Trade History](https://ibkrcampus.com/docs/web-api/api-reference/trading/trading-orders/get-trade-history)
 - [IBKR Flex Web Service 配置](https://www.ibkrguides.com/clientportal/performanceandstatements/flex3.htm)

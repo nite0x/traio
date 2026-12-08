@@ -19,7 +19,7 @@ ID 时按规范化资产类型、市场和 symbol 回退匹配。页面接口已
 聚合 positions、position detail、cash、sync 和 sync-status。原始 positions、旧
 snapshot 和 brokers sync 别名已经删除；桌面端和 App 只消费按 `instrument_id`
 聚合的新接口，不再由客户端按 symbol 合并。完整规则见
-[`instrument-identity.md`](../traio/instrument-identity.md)。
+[`instrument-identity.md`](../core/instrument-identity.md)。
 
 ## 通用约定
 
@@ -454,7 +454,7 @@ Tax lot 的页面结果必须标识来源：`broker_reported`、`reconstructed` 
 - [Alpaca Account Activities](https://docs.alpaca.markets/us/docs/account-activities)
 - [Alpaca Trading API Activities Reference](https://docs.alpaca.markets/us/reference/getaccountactivities-2)
 - [Alpaca Portfolio History](https://docs.alpaca.markets/us/reference/getaccountportfoliohistory-1)
-- [Schwab Trader API 整理](../traio/schwab/trader-api-notes.md)
+- [Schwab Trader API 整理](../core/schwab/trader-api-notes.md)
 
 ## 建议实施优先级
 
@@ -493,5 +493,5 @@ Tax lot 的页面结果必须标识来源：`broker_reported`、`reconstructed` 
 - 组合净值、权重和盈亏计算。
 - 面向 App 的脱敏响应模型。
 
-现有同步架构见 [券商账户同步架构](../traio/broker-sync.md)，服务端分层见
-[Traio 服务端架构](../traio/server-architecture.md)。
+现有同步架构见 [券商账户同步架构](../core/broker-sync.md)，服务端分层见
+[Traio 服务端架构](../core/server-architecture.md)。

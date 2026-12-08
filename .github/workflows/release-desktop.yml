@@ -1,0 +1,81 @@
+name: Release Desktop
+on:
+  push:
+    tags: ['desktop/v*.*.*']
+permissions:
+  contents: read
+concurrency:
+  group: desktop-release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Validate Desktop version and Core pin
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          python3 - <<'PYCODE'
+          import json, os, tomllib
+          root = 'apps/web/'
+          version = json.load(open(root + 'src-tauri/tauri.conf.json'))['version']
+          assert os.environ['RELEASE_TAG'] == 'desktop/v' + version
+          assert tomllib.load(open(root + 'src-tauri/Cargo.toml', 'rb'))['package']['version'] == version
+          assert json.load(open(root + 'core-release.json'))['version'], 'Pin a published Core before releasing Desktop'
+          PYCODE
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - run: rustup update stable && rustup default stable
+      - run: npm ci
+        working-directory: apps/web
+      - run: npm run test:packaging
+        working-directory: apps/web
+      - run: npm run build:desktop
+        working-directory: apps/web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.os }}
+          path: |
+            apps/web/src-tauri/target/release/bundle/**/*.dmg
+            apps/web/src-tauri/target/release/bundle/**/*.deb
+            apps/web/src-tauri/target/release/bundle/**/*.rpm
+            apps/web/src-tauri/target/release/bundle/**/*.AppImage
+            apps/web/src-tauri/target/release/bundle/**/*.msi
+            apps/web/src-tauri/target/release/bundle/**/*.exe
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          path: release
+      - name: Collect assets and checksums
+        run: |
+          mkdir assets
+          find release -type f -exec cp '{}' assets/ ";"
+          cd assets
+          sha256sum * > SHA256SUMS
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          flags=(--latest=false)
+          if [[ "$RELEASE_TAG" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$RELEASE_TAG" assets/* --verify-tag --title "$RELEASE_TAG" --generate-notes "${flags[@]}"

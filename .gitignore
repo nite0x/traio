@@ -1,5 +1,8 @@
 # Binaries
 /bin/
+/core/bin/
+/core/dist/
+/core/vendor/
 /dist/
 *.exe
 *.dll
@@ -44,7 +47,7 @@ api-url
 
 # Runtime state
 *.audit.jsonl
-*.lock
+
 
 # Logs
 *.log
@@ -54,3 +57,7 @@ ibkr-gateway/
 ibkr-gateways/
 third_party/clientportal.gw/*
 !third_party/clientportal.gw/README.md
+
+# Python build/check tooling
+__pycache__/
+*.pyc

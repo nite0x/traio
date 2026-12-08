@@ -24,7 +24,7 @@ async function main() {
   const directory = path.join(root, "src-tauri", "binaries");
   let metadata;
   if (local) {
-    metadata = await prepareLocal({ directory, target, backendDirectory: path.resolve(root, process.env.TRAIO_BACKEND_DIR || "../traio") });
+    metadata = await prepareLocal({ directory, target, backendDirectory: path.resolve(root, process.env.TRAIO_BACKEND_DIR || "../../core") });
   } else {
     const config = JSON.parse(await readFile(path.join(root, "core-release.json"), "utf8"));
     metadata = await prepareRelease({ directory, target,

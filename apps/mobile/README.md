@@ -1,3 +1,5 @@
+> 本文命令在 `apps/mobile/` 运行。统一入口与独立发布规则见 [根 README](../../README.md) 和 [monorepo 说明](../../docs/monorepo.md)。
+
 # Traio 多券商聚合应用
 
 基于 React Native + Expo 的只读多券商资产聚合 MVP，按 iPhone 16 Pro（402 × 874）设计稿实现。
@@ -58,4 +60,4 @@ IBKR Gateway、设置和服务状态等接口。
 
 ## 文档与设计资产
 
-设计参考和视觉 QA 截图统一保存在 [`traio-doc`](https://github.com/nite0x/traio-doc) 的 `design/traio-app/` 与 `artifacts/traio-app/` 目录。本仓库的 `assets/` 仅保留应用运行和打包所需资源。
+设计参考和视觉 QA 截图分别保存在仓库根目录的 [design/traio-app/](../../design/traio-app/) 与 [artifacts/traio-app/](../../artifacts/traio-app/) 目录。本仓库的 `assets/` 仅保留应用运行和打包所需资源。

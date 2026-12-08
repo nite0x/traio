@@ -1,14 +1,16 @@
+> 本文命令在 `apps/web/` 运行。统一入口与独立发布规则见 [根 README](../../README.md) 和 [monorepo 说明](../../docs/monorepo.md)。
+
 # Traio Web
 
-Traio 的独立 Web 前端，基于 React、TypeScript 和 Vite，同时支持通过 Tauri 打包为桌面应用。桌面模式启动时会运行打包在应用内的 `traio-server` sidecar。
+Traio 的 Web 前端，基于 React、TypeScript 和 Vite，同时支持通过 Tauri 打包为桌面应用。桌面模式启动时会运行打包在应用内的 `traio-server` sidecar。
 
 ## 仓库边界
 
 - 本仓库包含 Web UI、Web 构建配置，以及 Rust/Tauri 桌面壳、图标和桌面端构建配置。
-- Go 后端保留在独立的 `traio` 仓库中，不复制到本仓库。
-- 设计参考、视觉 QA 报告和截图统一保存在 [`traio-doc`](https://github.com/nite0x/traio-doc) 中。
-- 桌面打包默认下载 Core 仓库指定版本的二进制并校验 SHA-256，只需本仓库。
-- 本地联调模式会从后端仓库编译 sidecar；默认后端路径为相邻目录 `../traio`。
+- Go 后端位于同一仓库的 `core/`。
+- 设计参考、视觉 QA 报告和截图统一保存在 [仓库文档](../../docs/) 中。
+- 桌面打包默认下载 Core 仓库指定版本的二进制并校验 SHA-256，只需本目录及仓库配置。
+- 本地联调模式会从 `core/` 编译 sidecar；默认后端路径为 `../../core`。
 
 ## 环境要求
 
@@ -19,7 +21,7 @@ Traio 的独立 Web 前端，基于 React、TypeScript 和 Vite，同时支持�
 - Rust stable
 - Tauri 当前平台所需的系统依赖
 
-仅本地编译 Core 时需要后端仓库和其 `go.mod` 指定的 Go 版本。
+仅本地编译 Core 时需要源码和其 `go.mod` 指定的 Go 版本。
 
 ## 开发
 
@@ -30,13 +32,7 @@ npm ci
 npm run dev:web
 ```
 
-桌面本地联调需要后端仓库。当两个仓库位于同一父目录时：
-
-```text
-open/
-├── traio/             # Go 后端
-└── traio-web/         # 本仓库
-```
+以下命令在 `apps/web/` 目录运行，桌面联调直接编译同一仓库的 `core/`。
 
 安装依赖并启动桌面应用：
 
@@ -66,7 +62,7 @@ make dev TRAIO_BACKEND_DIR=/absolute/path/to/traio
 
 ## 构建与检查
 
-### 使用预编译 Core 打包（只需本仓库）
+### 使用预编译 Core 打包（只需本目录及仓库配置）
 
 先安装依赖，在 `core-release.json` 中把 `version` 设置为已经发布的固定标签。
 也可以通过环境变量临时指定：
