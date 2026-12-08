@@ -1,0 +1,92 @@
+.settings-card.ibkr-card { gap: 0; padding: 28px 30px; background: var(--surface); }
+.ibkr-card-header { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 28px; }
+.ibkr-card-header h2, .ibkr-drawer h2 { margin: 0; font-size: 24px; line-height: 1.4; letter-spacing: -.5px; }
+.ibkr-card-header p { color: var(--text-2); margin: 7px 0 0; font-size: 14px; }
+.ibkr-settings-button { color: var(--accent); flex-shrink: 0; font-size: 14px; }
+.ibkr-account + .ibkr-account { margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--border); }
+.ibkr-account-header { display: flex; align-items: center; gap: 18px; padding-bottom: 26px; }
+.ibkr-bank-icon { display: grid; place-items: center; width: 66px; height: 66px; border-radius: 10px; background: var(--surface-sunk); color: var(--text-3); flex-shrink: 0; }
+.ibkr-account-name { min-width: 0; }
+.ibkr-account-name h3 { margin: 0; font-size: 17px; font-weight: 600; }
+.ibkr-account-name p { margin: 6px 0 0; font-size: 13px; color: var(--text-2); }
+.ibkr-health { display: inline-flex; align-items: center; gap: 7px; margin-left: auto; padding: 8px 10px; font-size: 12px; color: var(--text-2); flex-shrink: 0; }
+.ibkr-health--ok { color: var(--positive); background: var(--positive-soft); border-radius: 7px; }
+.ibkr-status-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; border-top: 1px solid var(--border); padding: 21px 0; color: var(--text); text-decoration: none; }
+.ibkr-status-row:hover { background: var(--positive-soft); }
+.ibkr-status-row strong, .ibkr-auto-row strong { display: block; font-size: 16px; font-weight: 600; }
+.ibkr-status-row small, .ibkr-auto-row small { display: block; margin-top: 5px; font-size: 12px; line-height: 1.6; color: var(--text-2); }
+.ibkr-row-result { display: flex; align-items: center; justify-content: flex-end; gap: 11px; font-size: 13px; color: var(--text-2); flex-shrink: 0; }
+.ibkr-row-result svg:first-child { color: var(--positive); }
+.ibkr-auto-row { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 22px 0; border-top: 1px solid var(--border); }
+.ibkr-auto-row .toggle { width: 46px; height: 26px; }
+.ibkr-auto-row .toggle__thumb { width: 20px; height: 20px; }
+.ibkr-auto-row .toggle--on .toggle__thumb { transform: translateX(20px); }
+.ibkr-card-footer { display: flex; align-items: center; gap: 20px; padding-top: 22px; border-top: 1px solid var(--border); }
+.ibkr-card-footer .btn { min-height: 42px; padding: 10px 20px; font-size: 14px; }
+.ibkr-card-footer > span { font-size: 12px; color: var(--text-2); }
+.ibkr-footnote { color: var(--text-3); font-size: 11px; margin: 16px 0 0; }
+.ibkr-muted, .ibkr-origin { margin: 6px 0; color: var(--text-2); font-size: 13px; line-height: 1.65; overflow-wrap: anywhere; }
+.ibkr-origin { font-size: 12px; }
+.ibkr-alert { display: flex; align-items: center; gap: 12px; padding: 13px 16px; border: 1px solid #ead9b8; border-radius: 8px; background: #fffbf2; color: #795c22; font-size: 13px; }
+.ibkr-alert > svg { flex-shrink: 0; }
+.ibkr-alert > .btn { margin-left: auto; flex-shrink: 0; }
+.ibkr-login-alert { max-width: 920px; }
+.ibkr-login-alert strong { font-size: 14px; color: var(--text); }
+.ibkr-login-alert p { margin: 4px 0 0; font-size: 12px; line-height: 1.5; }
+.ibkr-empty { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 20px 0 35px; color: var(--text-2); }
+.ibkr-empty h3 { color: var(--text); margin: 18px 0 0; font-size: 18px; }
+.ibkr-empty p { line-height: 1.7; margin: 9px 0 20px; max-width: 350px; font-size: 13px; }
+.ibkr-update-result { padding: 12px 14px; margin-top: 18px; border-radius: 7px; background: var(--surface-sunk); color: var(--text-2); font-size: 12px; overflow-wrap: anywhere; }
+.ibkr-update-result p { margin: 4px 0; line-height: 1.6; }
+.ibkr-warning { font-size: 13px; line-height: 1.6; color: var(--negative); }
+.ibkr-drawer { position: fixed; inset: 0 0 0 auto; margin: 0; width: 470px; max-width: 100vw; height: 100dvh; max-height: 100dvh; padding: 30px; border: 0; border-left: 1px solid var(--border); background: var(--surface); color: var(--text); overflow-y: auto; box-sizing: border-box; }
+.ibkr-drawer::backdrop { background: rgba(21,24,21,.18); }
+.ibkr-drawer-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 32px; }
+.ibkr-drawer-header > .btn { width: 36px; height: 36px; padding: 0; }
+.ibkr-settings-section + .ibkr-settings-section { border-top: 1px solid var(--border); margin-top: 24px; padding-top: 26px; }
+.ibkr-section-heading { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.ibkr-section-heading h3 { font-size: 18px; margin: 0; font-weight: 600; }
+.ibkr-source { font-size: 11px; border-radius: 6px; background: var(--positive-soft); color: var(--accent); padding: 4px 8px; }
+.ibkr-manager-summary { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 10px; font-size: 14px; }
+.ibkr-manager-summary strong { font-weight: 500; }
+.ibkr-text-button { background: none; border: 0; padding: 4px 0; cursor: pointer; color: var(--accent); font-size: 13px; display: inline-flex; align-items: center; gap: 7px; }
+.ibkr-text-button:hover { text-decoration: underline; }
+.ibkr-report-form { display: grid; gap: 19px; margin-top: 18px; }
+.ibkr-field { display: grid; gap: 8px; color: var(--text-2); font-size: 13px; }
+.ibkr-field .input { width: 100%; box-sizing: border-box; font-size: 14px; padding: 10px 12px; min-height: 42px; border-radius: 7px; }
+.ibkr-field small { font-size: 12px; line-height: 1.5; }
+.ibkr-linked { display: flex; gap: 8px; align-items: flex-start; color: var(--positive); margin: 0; font-size: 12px; line-height: 1.6; }
+.ibkr-linked svg { flex-shrink: 0; margin-top: 2px; }
+.ibkr-disclosure { border-top: 1px solid var(--border); margin-top: 16px; }
+.ibkr-disclosure > summary { padding: 17px 0; cursor: pointer; font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: space-between; list-style: none; }
+.ibkr-disclosure > summary::-webkit-details-marker { display: none; }
+.ibkr-disclosure[open] > summary svg { transform: rotate(180deg); }
+.ibkr-advanced-fields { display: grid; gap: 18px; padding-bottom: 16px; }
+.ibkr-help { font-size: 12px; line-height: 1.7; color: var(--text-2); }
+.ibkr-help summary { color: var(--accent); cursor: pointer; font-size: 13px; }
+.ibkr-help ol { padding-left: 20px; }
+.ibkr-help li + li { margin-top: 8px; }
+.ibkr-checkbox { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.ibkr-save { width: 100%; min-height: 42px; font-size: 14px; margin-bottom: 8px; }
+.ibkr-drawer-footer { padding-top: 18px; text-align: center; }
+@media (min-width: 1600px) { .settings-card.ibkr-card, .ibkr-login-alert { max-width: 1060px; } }
+@media (max-width: 700px) {
+  .settings-card.ibkr-card { padding: 20px 16px; }
+  .ibkr-card-header { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+  .ibkr-card-header > div { display: contents; }
+  .ibkr-card-header h2 { font-size: 18px; }
+  .ibkr-card-header p { grid-column: 1 / -1; margin: 0; font-size: 12px; }
+  .ibkr-settings-button { grid-column: 2; grid-row: 1; padding: 7px 4px; font-size: 11px; }
+  .ibkr-settings-button svg { width: 15px; }
+  .ibkr-account-header { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; }
+  .ibkr-bank-icon { width: 40px; height: 44px; }
+  .ibkr-account-name h3 { font-size: 14px; line-height: 1.5; }
+  .ibkr-health { grid-column: 2; margin-left: 0; padding: 0; background: none; }
+  .ibkr-status-row { align-items: flex-start; flex-direction: column; gap: 12px; }
+  .ibkr-row-result { width: 100%; justify-content: flex-start; }
+  .ibkr-row-result > svg:last-child { margin-left: auto; }
+  .ibkr-card-footer { flex-wrap: wrap; gap: 12px; }
+  .ibkr-login-alert { flex-wrap: wrap; }
+  .ibkr-login-alert > div { flex: 1; min-width: 180px; }
+  .ibkr-drawer { padding: 24px 20px; }
+}

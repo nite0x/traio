@@ -1,0 +1,110 @@
+.v2-page { gap: 30px; }
+.net-worth-hero { display: flex; flex-direction: column; align-items: flex-start; padding: 0 2px; }
+.net-worth-hero > span { color: var(--text-2); font-size: 14px; }
+.net-worth-hero > strong { margin-top: 12px; font-size: clamp(42px, 5vw, 64px); line-height: .96; letter-spacing: -.055em; font-weight: 720; }
+.net-worth-hero > small { margin-top: 12px; color: var(--text-2); font-size: 11px; }
+.page-section { min-width: 0; display: flex; flex-direction: column; gap: 18px; padding-top: 4px; }
+.section-link { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.section-link:hover { color: var(--positive); }
+.overview-table { min-width: 920px; }
+.overview-table td { height: 72px; }
+.price-stack { display: grid; gap: 6px; font-size: 11.5px; }
+.price-stack span { color: var(--text-2); }
+.price-stack b { font-weight: 570; }
+
+.holdings-toolbar, .broker-toolbar, .transactions-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+.toolbar-controls { min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 9px; }
+.search-control { width: 205px; flex: none; }
+.filter-tabs { min-height: 38px; display: inline-flex; align-items: center; padding: 3px; border: 1px solid var(--border); border-radius: 8px; }
+.filter-tabs button { height: 30px; padding: 0 11px; border: 0; border-radius: 6px; background: transparent; color: var(--text-2); font: inherit; font-size: 11.5px; cursor: pointer; }
+.filter-tabs button.is-active { background: var(--surface); color: var(--positive); box-shadow: var(--shadow-sm); }
+.merge-toggle { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 11.5px; white-space: nowrap; }
+.merge-toggle button { width: 32px; height: 18px; padding: 2px; border: 0; border-radius: 99px; background: var(--border-strong); cursor: pointer; transition: background .15s; }
+.merge-toggle button i { display: block; width: 14px; height: 14px; border-radius: 50%; background: white; transition: transform .15s; }
+.merge-toggle button.is-on { background: var(--positive); }
+.merge-toggle button.is-on i { transform: translateX(14px); }
+.holdings-table { min-width: 1080px; }
+.cash-table { min-width: 1050px; }
+.cash-table tfoot td { background: rgba(16,24,18,.025); border-top: 1px solid var(--border-strong); }
+.currency-cell { display: grid; gap: 4px; }
+.currency-cell span, .currency-cell small { color: var(--text-2); font-size: 10.5px; }
+.currency-cell small { line-height: 1.4; }
+
+.inline-notice { position: fixed; z-index: 40; top: 24px; right: 30px; padding: 10px 14px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); box-shadow: var(--shadow-lg); font-size: 12px; }
+.broker-header-actions { display: flex; align-items: center; gap: 8px; }
+.broker-table { min-width: 1050px; }
+.broker-management-table { min-width: 1180px; }
+.account-cell { display: flex; align-items: center; gap: 10px; }
+.account-cell > div { min-width: 0; display: grid; gap: 5px; }
+.account-cell b { font-size: 12.5px; white-space: nowrap; }
+.account-cell span { color: var(--text-2); font-size: 11px; white-space: nowrap; }
+.account-id { display: block; overflow: hidden; color: var(--text); font-size: 11.5px; font-weight: 560; text-overflow: ellipsis; white-space: nowrap; }
+.account-sync-cell { display: grid; gap: 5px; }
+.account-sync-cell b { font-size: 11.5px; font-weight: 580; }
+.account-sync-cell span { color: var(--text-3); font-size: 10px; }
+.account-auth-method { display: inline-flex; width: fit-content; min-height: 25px; align-items: center; padding: 0 8px; border-radius: 6px; color: var(--text-2); background: var(--surface-2); font-size: 10.5px; text-transform: capitalize; }
+.account-environment { color: var(--text); font-size: 11.5px; font-weight: 560; }
+.account-weight { display: grid; gap: 7px; }
+.account-weight b { font-size: 11.5px; font-weight: 600; }
+.broker-progress { width: 76px; height: 5px; border-radius: 99px; background: #e5e5df; overflow: hidden; }
+.broker-progress em { display: block; height: 100%; border-radius: inherit; }
+.broker-progress--ibkr em { background: var(--ibkr); }
+.broker-progress--schwab em { background: var(--schwab); }
+.broker-progress--alpaca em { background: var(--alpaca); }
+.broker-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+.broker-manage-action { display: inline-flex; align-items: center; gap: 5px; border: 0; color: var(--text-2); background: transparent; font: inherit; font-size: 11px; cursor: pointer; }
+.broker-manage-action:hover { color: var(--positive); }
+.broker-delete-action { display: inline-flex; align-items: center; gap: 5px; border: 0; color: var(--negative); background: transparent; font: inherit; font-size: 11px; cursor: pointer; }
+.broker-delete-action:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
+.broker-delete-action:disabled { opacity: .35; cursor: not-allowed; }
+.account-delete-modal { position: fixed; z-index: 100; inset: 0; display: grid; place-items: center; padding: 24px; background: rgba(16,24,18,.45); backdrop-filter: blur(4px); }
+.account-delete-dialog { width: min(560px, 100%); max-height: calc(100vh - 48px); overflow-y: auto; border-radius: var(--r-xl); background: var(--surface); box-shadow: 0 30px 90px rgba(16,24,18,.25); }
+.account-delete-dialog > header { display: flex; justify-content: space-between; gap: 20px; padding: 21px 24px; border-bottom: 1px solid var(--border); }
+.account-delete-dialog > header h2 { margin: 0; font-size: 18px; letter-spacing: -.02em; }
+.account-delete-dialog > header p { margin: 6px 0 0; color: var(--text-2); font-size: 11.5px; line-height: 1.5; }
+.account-delete-dialog .dialog-close { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border: 0; border-radius: 8px; color: var(--text-2); background: transparent; cursor: pointer; }
+.account-delete-dialog .dialog-close:hover:not(:disabled) { color: var(--text); background: var(--surface-2); }
+.account-delete-summary { display: grid; gap: 14px; padding: 24px; }
+.account-delete-summary > div:not(.account-delete-impact):not(.management-error) { display: grid; gap: 6px; }
+.account-delete-summary span { color: var(--text-2); font-size: 10.5px; font-weight: 600; }
+.account-delete-summary b { font-size: 12px; }
+.account-delete-summary code { width: fit-content; max-width: 100%; overflow-wrap: anywhere; padding: 7px 9px; border-radius: 6px; color: var(--text-2); background: var(--surface-sunk); font: 10.5px var(--font-mono); }
+.account-delete-loading { margin: 2px 0 0; color: var(--text-2); font-size: 11px; }
+.account-delete-impact { display: grid; gap: 9px; padding: 13px 14px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-sunk); }
+.account-delete-impact.has-orphans { border-color: rgba(198,65,55,.2); background: var(--negative-soft); }
+.account-delete-impact strong { color: var(--positive); font-size: 11.5px; line-height: 1.55; }
+.account-delete-impact.has-orphans strong { color: var(--negative); }
+.account-delete-impact ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.account-delete-impact li { padding: 4px 7px; border-radius: 5px; color: var(--text-2); background: var(--surface); font: 10px var(--font-mono); }
+.account-delete-impact p, .account-delete-impact small { margin: 0; color: var(--text-2); font-size: 10.5px; line-height: 1.5; }
+.account-delete-impact small { color: var(--negative); font-weight: 650; }
+.account-delete-summary .management-error { padding: 9px 11px; border-radius: 8px; color: var(--negative); background: var(--negative-soft); font-size: 11px; line-height: 1.5; }
+.account-delete-dialog > footer { display: flex; justify-content: flex-end; gap: 8px; padding: 15px 24px 21px; border-top: 1px solid var(--border); }
+.account-delete-confirm { color: #fff; border-color: var(--negative); background: var(--negative); }
+.account-delete-confirm:hover:not(:disabled) { filter: brightness(.94); }
+.demo-hint { padding-top: 3px; color: var(--text-3); font-size: 10.5px; }
+
+.transactions-table { min-width: 960px; }
+.trade-side { font-size: 11.5px; font-weight: 600; }
+.trade-side--buy { color: var(--positive); }
+.trade-side--sell { color: var(--negative); }
+
+@media (max-width: 1360px) {
+  .holdings-toolbar, .broker-toolbar, .transactions-toolbar { align-items: flex-start; flex-direction: column; }
+  .toolbar-controls { width: 100%; justify-content: flex-start; flex-wrap: wrap; }
+}
+
+@media (max-width: 1040px) {
+  .net-worth-hero > strong { font-size: 46px; }
+  .page-section { gap: 15px; }
+}
+
+@media (max-width: 720px) {
+  .net-worth-hero > strong { font-size: 38px; }
+  .toolbar-controls > * { flex: 1 1 150px; }
+  .search-control { width: auto; }
+  .filter-tabs { flex: 1 1 100%; }
+  .filter-tabs button { flex: 1; }
+  .broker-header-actions { width: 100%; flex-wrap: wrap; }
+  .account-delete-modal { padding: 12px; }
+}

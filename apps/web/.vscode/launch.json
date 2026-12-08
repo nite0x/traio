@@ -1,0 +1,20 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+
+    {
+      "name": "Web: 启动开发服务器",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "npm run dev:web",
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "Tauri: 打包桌面应用",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "npm run build:desktop",
+      "cwd": "${workspaceFolder}"
+    }
+  ]
+}

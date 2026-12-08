@@ -1,0 +1,43 @@
+.history-page { gap: 20px; }
+.history-page .page-section { min-width: 0; }
+.history-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.history-filters { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 20px; }
+.history-filters label, .history-actions label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--text-2); }
+.history-page input, .history-page select, .history-connection-settings input, .history-connection-settings select { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 7px; padding: 8px 10px; min-height: 36px; max-width: 100%; }
+.history-filters input { width: 150px; }
+.history-checkbox { justify-content: end; flex-direction: row !important; align-items: center; }
+.history-checkbox input { width: auto; min-height: auto; }
+.history-table small, .history-coverage small { display: block; color: var(--text-3); margin-top: 5px; max-width: 260px; white-space: normal; }
+.history-muted { color: var(--text-3); font-size: 12px; line-height: 1.65; }
+.history-notice, .history-import-preview, .history-issue { padding: 16px; border: 1px solid var(--border); border-radius: 8px; margin: 14px 0; overflow-wrap: anywhere; }
+.history-notice { background: var(--surface-2); }
+.history-page details, .history-connection-settings { margin-top: 18px; }
+.history-page summary, .history-connection-settings summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
+.history-more { margin: 18px auto; display: flex; }
+.history-dialog { position: fixed; inset: 0 0 0 auto; margin: 0; max-height: 100dvh; height: 100dvh; max-width: min(740px, 100vw); width: 740px; border: 0; border-left: 1px solid var(--border); background: var(--surface); color: var(--text); padding: 24px; overflow: auto; box-sizing: border-box; }
+.history-dialog::backdrop { background: #0008; }
+.history-dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.history-dialog p { line-height: 1.7; overflow-wrap: anywhere; }
+.history-dialog h3 { font-size: 14px; margin: 26px 0 12px; }
+.history-detail-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; font-size: 12px; }
+.history-detail-meta dt { color: var(--text-3); }
+.history-detail-meta dd { margin: 5px 0 0; overflow-wrap: anywhere; }
+.history-source-key { display: block; color: var(--text-3); }
+.history-activity-id { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 7px; background: var(--surface-2); }
+.history-activity-id code { overflow-wrap: anywhere; }
+.history-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.history-issue-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.history-issue-heading h3 { margin: 0; font-size: 15px; }
+.history-issue-reasons { padding-left: 20px; margin: 14px 0; }
+.history-issue-reasons li { margin: 12px 0; line-height: 1.7; }
+.history-issue-reasons p { margin: 4px 0; font-size: 13px; color: var(--text-2); }
+.history-issue-next { background: var(--surface-2); border-radius: 6px; padding: 12px; font-size: 13px; line-height: 1.7; }
+.history-issue-evidence p { line-height: 1.7; font-size: 13px; }
+.history-issue-proposed { margin-top: 16px; padding: 12px; border: 1px solid var(--border); border-radius: 6px; }
+.history-issue-proposed h4 { margin: 0; }
+.history-issue-proposed button { margin: 8px 8px 0 0; }
+.history-issue-balances { display: flex; flex-wrap: wrap; gap: 20px; }
+.history-issue-balances dt { font-size: 12px; color: var(--text-3); }
+.history-issue-balances dd { margin: 6px 0; font-variant-numeric: tabular-nums; }
+.history-issue-resolution { margin-top: 16px; }
+@media (max-width: 640px) { .history-actions { align-items: stretch; } .history-filters label { flex: 1 1 135px; } .history-filters input, .history-filters select { width: 100%; box-sizing: border-box; } .history-dialog { padding: 18px; } .history-detail-meta { grid-template-columns: 1fr; } }
